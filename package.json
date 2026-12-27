@@ -1,0 +1,17 @@
+{
+  "name": "stalcraft-vue-vite-app",
+  "version": "1.0.0",
+  "description": "Integrated Vue/Vite frontend with an Express backend proxy.",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently --kill-others-on-fail \"npm:dev --workspace=frontend\" \"npm:start --workspace=backend\"",
+    "build": "npm run build -w frontend"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

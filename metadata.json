@@ -1,0 +1,6 @@
+{
+  "name": "Stalcraft Database Server + Vue 3",
+  "description": "A Vue 3 application to browse and search Stalcraft items, view their details, crafting recipes, and usage. Data is sourced from the EXBO Stalcraft Database.",
+  "requestFramePermissions": [],
+  "prompt": ""
+}

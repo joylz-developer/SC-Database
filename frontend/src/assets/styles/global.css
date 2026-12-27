@@ -1,0 +1,1389 @@
+/* --- Базовые стили --- */
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+    Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif; /* Системный шрифт */
+  background-color: #1a1a1a; /* Темный фон */
+  color: #e0e0e0; /* Светлый цвет текста */
+  margin: 0; /* Убираем отступы по умолчанию у body */
+  padding: 0; /* Сброс padding для body, контейнер приложения будет управлять этим */
+}
+
+/* Корневой элемент приложения */
+#app {
+  padding: 20px; /* Внутренние отступы для всего приложения */
+  min-height: 100vh; /* Минимальная высота на весь экран */
+  box-sizing: border-box; /* Padding и border включаются в общую ширину/высоту */
+}
+
+/* Основной контейнер контента */
+.container {
+  max-width: 1400px; /* Увеличена ширина для таблицы */
+  margin: 0 auto; /* Центрирование */
+}
+
+/* Контейнер для заголовка H1 и кнопки "На главную" */
+.title-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 15px;
+  margin-bottom: 20px;
+}
+
+.title-container h1 {
+  flex-grow: 1;
+  text-align: center;
+  color: #f2c200; /* Фирменный желтый цвет */
+  margin: 0; /* Убираем стандартные отступы у h1 */
+}
+
+.nav-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.nav-button {
+  background-color: #444;
+  color: #fff;
+  border: none;
+  padding: 8px 15px;
+  font-size: 1em; /* Размер шрифта, как у основного текста */
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+  white-space: nowrap;
+}
+
+.nav-button:hover,
+.nav-button:focus-visible {
+  background-color: #f2c200;
+  color: #1a1a1a;
+  outline: none; /* Убираем стандартный аутлайн при фокусе, если кнопка стилизована */
+}
+
+@media (max-width: 600px) {
+  .title-container {
+    flex-direction: column;
+    text-align: center;
+  }
+  .nav-buttons {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* --- Поиск и Фильтры (новая структура) --- */
+.search-and-filter-controls {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.search-container {
+  flex-grow: 1;
+  position: relative;
+}
+
+.open-filters-button {
+  padding: 15px 20px;
+  font-size: 18px;
+  background-color: #444;
+  color: #fff;
+  border: 1px solid #555;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s;
+  white-space: nowrap;
+}
+.open-filters-button:hover {
+  background-color: #f2c200;
+  color: #1a1a1a;
+  border-color: #f2c200;
+}
+
+/* Поле ввода для поиска */
+#appSearchInput {
+  width: 100%; /* Ширина на весь контейнер */
+  padding: 15px; /* Внутренние отступы */
+  font-size: 18px; /* Размер шрифта */
+  background-color: #2c2c2c; /* Фон поля ввода */
+  border: 1px solid #444; /* Граница */
+  border-radius: 8px; /* Скругление углов */
+  color: #fff; /* Цвет текста */
+  box-sizing: border-box;
+  padding-right: 40px; /* Место для кнопки очистки */
+}
+
+/* Стиль поля ввода при фокусе */
+#appSearchInput:focus {
+  outline: none; /* Убираем стандартный контур */
+  border-color: #f2c200; /* Желтая граница при фокусе */
+}
+
+/* Кнопка очистки поиска */
+.clear-search-button {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: #aaa;
+  font-size: 20px; /* Размер крестика */
+  cursor: pointer;
+  padding: 5px;
+  line-height: 1; /* Чтобы крестик был по центру кнопки */
+}
+.clear-search-button:hover,
+.clear-search-button:focus {
+  color: #fff; /* Ярче при наведении/фокусе */
+  outline: none; /* Убираем аутлайн при фокусе, если он есть */
+}
+
+/* --- Боковая панель фильтров --- */
+.filter-sidebar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 350px;
+  max-width: 90vw;
+  height: 100%;
+  background-color: #252525;
+  box-shadow: -5px 0 15px rgba(0, 0, 0, 0.5);
+  transform: translateX(100%);
+  transition: transform 0.3s ease-in-out;
+  z-index: 1001;
+  padding: 20px;
+  padding-top: 60px; /* Отступ для кнопки закрытия */
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.filter-sidebar.is-open {
+  transform: translateX(0);
+}
+.filter-sidebar h2 {
+  color: #f2c200;
+  margin-top: 0;
+  margin-bottom: 25px;
+  text-align: center;
+}
+.close-sidebar-button {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  font-size: 2.5rem;
+  font-weight: bold;
+  color: #aaa;
+  background: none;
+  border: none;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0 10px;
+}
+.close-sidebar-button:hover {
+  color: #fff;
+}
+.overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.6);
+  z-index: 1000;
+}
+
+.filters-container-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.filter-group {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.filter-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  border-bottom: 1px solid #444;
+  padding-bottom: 8px;
+}
+
+.filter-group h3 {
+  margin: 0;
+  color: #e0e0e0;
+  font-size: 1.1em;
+}
+
+.filter-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.filter-button,
+.reset-button {
+  padding: 8px 12px;
+  border: 1px solid #555;
+  background-color: #383838;
+  color: #ccc;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: 0.9em;
+}
+
+.filter-button:hover,
+.reset-button:hover {
+  background-color: #4a4a4a;
+  border-color: #777;
+  color: #fff;
+}
+
+.filter-button.active {
+  background-color: #f2c200;
+  color: #1a1a1a;
+  border-color: #f2c200;
+  font-weight: bold;
+}
+
+.reset-button {
+  background-color: #5a5a5a;
+  font-weight: bold;
+}
+
+.reset-button:hover {
+  background-color: #dc3545; /* red */
+  border-color: #dc3545;
+}
+
+/* --- Активные фильтры (теги) --- */
+.active-filters-display {
+  padding: 10px 0;
+  margin-bottom: 15px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.filter-tag {
+  display: inline-flex;
+  align-items: center;
+  background-color: #4f4f4f;
+  color: #fff;
+  padding: 5px 10px;
+  border-radius: 15px;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.remove-tag-button {
+  margin-left: 8px;
+  background: none;
+  border: none;
+  color: #ccc;
+  font-size: 1em;
+  font-weight: bold;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+}
+.remove-tag-button:hover {
+  color: #f2c200;
+}
+
+/* --- Сетка предметов --- */
+#resultsContainer {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 20px;
+}
+
+/* --- Карточка предмета --- */
+.item-card {
+  background-color: #252525;
+  /* Цвет фона */
+  border: 1px solid #333;
+  /* Граница */
+  border-radius: 8px;
+  /* Скругление углов */
+  padding: 15px;
+  /* Внутренние отступы */
+  text-align: center;
+  /* Центрирование текста */
+  display: flex;
+  /* Flex-контейнер */
+  flex-direction: column;
+  /* Элементы в столбец */
+  align-items: center;
+  /* Центрирование по горизонтали */
+  justify-content: space-between;
+  /* Распределение пространства между элементами */
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  /* Плавные переходы для анимации */
+  cursor: pointer;
+  /* Курсор в виде руки */
+}
+
+/* Стили карточки при наведении или фокусе */
+.item-card:hover,
+.item-card:focus-visible {
+  transform: translateY(-5px);
+  /* Сдвиг вверх */
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+  /* Тень */
+  border-color: #555;
+  /* Цвет границы */
+  outline: 2px solid #f2c200;
+  /* Стиль фокуса для доступности */
+}
+
+.item-card img {
+  width: 80px;
+  /* Ширина */
+  height: 80px;
+  /* Высота */
+  margin-bottom: 10px;
+  /* Отступ снизу */
+  object-fit: contain;
+  /* Масштабирование с сохранением пропорций */
+}
+
+.item-card .item-name {
+  font-size: 14px;
+  /* Размер шрифта */
+  font-weight: bold;
+  /* Жирное начертание */
+  word-break: break-word;
+  /* Перенос длинных слов */
+}
+
+/* --- Сообщения о загрузке и ошибках --- */
+.loading-message,
+.error-message,
+.info-message {
+  text-align: center;
+  font-size: 1.2em;
+  padding: 40px;
+}
+.error-message {
+  color: #ff6b6b;
+}
+.info-message {
+  color: #e0e0e0;
+}
+
+/* --- Стили для страницы деталей предмета --- */
+#detailsContainer {
+  background-color: #252525;
+  border: 1px solid #333;
+  border-radius: 8px;
+  padding: 20px 30px;
+}
+
+.back-button {
+  background-color: #444;
+  color: #fff;
+  border: none;
+  padding: 10px 20px;
+  font-size: 16px;
+  border-radius: 5px;
+  cursor: pointer;
+  margin-bottom: 20px;
+  transition: background-color 0.2s;
+}
+
+.back-button:hover {
+  background-color: #f2c200;
+  color: #1a1a1a;
+}
+
+.details-header {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid #444;
+  padding-bottom: 15px;
+  margin-bottom: 15px;
+}
+
+.details-header img {
+  width: 64px;
+  height: 64px;
+  margin-right: 15px;
+  object-fit: contain;
+}
+
+.details-header h2 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.details-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 30px;
+  margin-bottom: 20px;
+}
+
+.item-properties-column,
+.auction-column {
+  background-color: #2c2c2c;
+  padding: 20px;
+  border-radius: 6px;
+}
+
+@media (max-width: 1024px) {
+  .details-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.details-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+.details-table td {
+  padding: 8px 4px;
+  border-bottom: 1px solid #3a3a3a;
+  vertical-align: middle;
+  font-size: 14px;
+}
+
+.details-table tr:last-child td {
+  border-bottom: none;
+}
+
+.details-table .key-cell {
+  color: #b0b0b0;
+  width: 50%;
+}
+
+.details-table .value-cell {
+  text-align: right;
+  font-weight: bold;
+}
+
+.details-table .full-width-cell {
+  padding: 12px 4px;
+  text-align: left;
+  font-style: normal;
+  color: #b0b0b0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.details-separator {
+  border: 0;
+  height: 1px;
+  background: #444;
+  margin: 20px 0;
+}
+.thick-separator {
+  height: 2px;
+  background: #555;
+  margin: 30px 0;
+}
+
+.recipes-and-usage-section h3,
+.usage-section h3 {
+  color: #f2c200;
+  border-bottom: 1px solid #444;
+  padding-bottom: 10px;
+  margin-top: 0;
+  margin-bottom: 15px;
+  font-size: 18px;
+}
+
+.recipe-instance {
+  margin-bottom: 20px;
+  border: 1px solid #3a3a3a;
+  padding: 15px;
+  border-radius: 6px;
+  background-color: #2c2c2c;
+}
+
+.recipe-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.recipe-meta {
+  font-size: 1em;
+  color: #ccc;
+  margin-bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-grow: 1;
+}
+.recipe-header-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.recipe-actions {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.expand-all-nodes-button,
+.collapse-all-nodes-button,
+.view-recipe-separately-button {
+  padding: 6px 12px;
+  font-size: 0.9em;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  white-space: nowrap;
+}
+
+.expand-all-nodes-button {
+  background-color: #28a745;
+}
+.expand-all-nodes-button:hover {
+  background-color: #218838;
+}
+
+.collapse-all-nodes-button {
+  background-color: #dc3545;
+}
+.collapse-all-nodes-button:hover {
+  background-color: #c82333;
+}
+
+.view-recipe-separately-button {
+  background-color: #007bff;
+}
+.view-recipe-separately-button:hover {
+  background-color: #0056b3;
+}
+
+.ingredients-tree {
+  margin-left: 0;
+}
+
+.quantity-input-section {
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background-color: #2f2f2f;
+  padding: 10px;
+  border-radius: 6px;
+}
+.quantity-input-section label {
+  font-weight: bold;
+  color: #f2c200;
+  margin-right: 5px;
+}
+.quantity-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.desired-quantity-input {
+  padding: 8px;
+  font-size: 1em;
+  width: 70px;
+  background-color: #3f3f3f;
+  color: #fff;
+  border: 1px solid #555;
+  border-radius: 4px;
+  text-align: center;
+  -moz-appearance: textfield;
+}
+.desired-quantity-input::-webkit-outer-spin-button,
+.desired-quantity-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.desired-quantity-input:focus {
+  border-color: #f2c200;
+  outline: none;
+}
+.quantity-btn {
+  padding: 6px 10px;
+  font-size: 0.9em;
+  background-color: #4a4a4a;
+  color: #fff;
+  border: 1px solid #555;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+.quantity-btn:hover {
+  background-color: #5a5a5a;
+}
+.quantity-btn:active {
+  background-color: #6a6a6a;
+}
+.quantity-btn-auto {
+  background-color: #007bff;
+}
+.quantity-btn-auto:hover {
+  background-color: #0056b3;
+}
+
+.recipe-variant-tabs {
+  display: flex;
+  margin-bottom: 15px;
+  border-bottom: 2px solid #444;
+}
+.tab-button {
+  padding: 10px 15px;
+  cursor: pointer;
+  background-color: #2c2c2c;
+  color: #ccc;
+  border: none;
+  border-bottom: 2px solid transparent;
+  font-size: 1em;
+  margin-right: 5px;
+  transition: background-color 0.2s, color 0.2s, border-bottom-color 0.2s;
+}
+.tab-button:hover {
+  background-color: #383838;
+  color: #fff;
+}
+.tab-button.active {
+  color: #f2c200;
+  border-bottom-color: #f2c200;
+  font-weight: bold;
+  background-color: #333;
+}
+
+.usage-section-wrapper {
+  margin-top: 20px;
+}
+.usage-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.usage-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background-color: #1f1f1f;
+  padding: 10px;
+  border-radius: 5px;
+  border: 1px solid #3a3a3a;
+  width: 90px;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+.usage-item:hover,
+.usage-item:focus-visible {
+  background-color: #333;
+  outline: 1px solid #f2c200;
+}
+.usage-item img {
+  width: 50px;
+  height: 50px;
+  margin-bottom: 8px;
+  object-fit: contain;
+}
+.usage-item-name {
+  font-size: 12px;
+  word-break: break-word;
+}
+
+/* --- Auction Styles --- */
+.auction-loading,
+.auction-empty {
+  padding: 20px;
+  text-align: center;
+  color: #aaa;
+}
+.auction-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 15px;
+  border-bottom: 1px solid #444;
+  padding-bottom: 10px;
+  margin-bottom: 15px;
+}
+.auction-toggles {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.auction-header h3 {
+  color: #f2c200;
+  margin: 0;
+  font-size: 18px;
+}
+.show-price-toggle,
+.median-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9em;
+  color: #ccc;
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+  padding-left: 28px;
+}
+
+.show-price-toggle input[type="checkbox"],
+.median-filter-toggle input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  cursor: pointer;
+  height: 0;
+  width: 0;
+}
+
+.show-price-toggle .custom-checkmark,
+.median-filter-toggle .custom-checkmark {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+  height: 20px;
+  width: 20px;
+  background-color: #333;
+  border: 1px solid #555;
+  border-radius: 4px;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+.show-price-toggle:hover input ~ .custom-checkmark,
+.median-filter-toggle:hover input ~ .custom-checkmark {
+  background-color: #4a4a4a;
+}
+.show-price-toggle input:checked ~ .custom-checkmark,
+.median-filter-toggle input:checked ~ .custom-checkmark {
+  background-color: #f2c200;
+  border-color: #f2c200;
+}
+.show-price-toggle .custom-checkmark:after,
+.median-filter-toggle .custom-checkmark:after {
+  content: "";
+  position: absolute;
+  display: none;
+}
+.show-price-toggle input:checked ~ .custom-checkmark:after,
+.median-filter-toggle input:checked ~ .custom-checkmark:after {
+  display: block;
+}
+.show-price-toggle .custom-checkmark:after,
+.median-filter-toggle .custom-checkmark:after {
+  left: 6px;
+  top: 2px;
+  width: 5px;
+  height: 10px;
+  border: solid #1a1a1a;
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+}
+
+.auction-table-container {
+  max-height: 450px;
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid #3c3c3c;
+  border-radius: 4px;
+}
+
+.auction-table {
+  width: 100%;
+  min-width: 750px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.auction-table th,
+.auction-table td {
+  padding: 8px 12px;
+  text-align: right;
+  border-bottom: 1px solid #3c3c3c;
+  white-space: nowrap;
+}
+
+.auction-table th {
+  background-color: #383838;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: #ddd;
+  font-weight: bold;
+}
+
+.auction-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+.auction-table th.sortable:hover {
+  background-color: #4a4a4a;
+}
+.auction-table th.sortable span {
+  font-size: 0.8em;
+  margin-left: 4px;
+  color: #f2c200;
+}
+
+.auction-table tr.group-header {
+  background-color: #3a3a3a;
+  cursor: pointer;
+  font-weight: bold;
+}
+.auction-table tr.group-header:hover {
+  background-color: #4a4a4a;
+}
+.auction-table tr.group-header td {
+  color: #f2c200;
+}
+
+.auction-table tr.grouped-lot {
+  background-color: #282828;
+}
+
+.auction-table tr.grouped-lot td:first-child {
+  padding-left: 30px;
+  position: relative;
+}
+.auction-table tr.grouped-lot td:first-child::before {
+  content: "↳";
+  position: absolute;
+  left: 12px;
+  color: #888;
+}
+
+.auction-table tr:nth-child(even):not(.group-header):not(.grouped-lot) {
+  background-color: #2c2c2c;
+}
+
+.auction-table tr:not(.group-header):hover td {
+  background-color: #404040;
+}
+
+/* Price Tier Colors */
+.auction-table tr.price-tier-cheap td {
+  background-color: rgba(40, 167, 69, 0.1) !important;
+}
+.auction-table tr.price-tier-cheap:hover td {
+  background-color: rgba(40, 167, 69, 0.25) !important;
+}
+
+.auction-table tr.price-tier-average td {
+  background-color: rgba(255, 193, 7, 0.1) !important;
+}
+.auction-table tr.price-tier-average:hover td {
+  background-color: rgba(255, 193, 7, 0.25) !important;
+}
+
+.auction-table tr.price-tier-expensive td {
+  background-color: rgba(220, 53, 69, 0.1) !important;
+}
+.auction-table tr.price-tier-expensive:hover td {
+  background-color: rgba(220, 53, 69, 0.25) !important;
+}
+
+/* --- Custom Scrollbar --- */
+/* For Webkit-based browsers (Chrome, Safari, Edge) */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-track {
+  background: #2c2c2c;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: #555;
+  border-radius: 10px;
+  border: 3px solid #2c2c2c;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: #f2c200;
+}
+
+/* For Firefox */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: #555 #2c2c2c;
+}
+
+/* --- Компоненты форм (глобальные) --- */
+.quantity-input-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.quantity-input-wrapper .price-input,
+.quantity-input-wrapper .quantity-input {
+  width: 90px;
+  text-align: center;
+  -moz-appearance: textfield;
+}
+.quantity-input-wrapper .price-input::-webkit-outer-spin-button,
+.quantity-input-wrapper .price-input::-webkit-inner-spin-button,
+.quantity-input-wrapper .quantity-input::-webkit-outer-spin-button,
+.quantity-input-wrapper .quantity-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.quantity-input-wrapper .quantity-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 1.4em;
+  font-weight: bold;
+  background-color: #383838;
+  color: #fff;
+  border: 1px solid #555;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  line-height: 30px;
+  text-align: center;
+}
+.quantity-input-wrapper .quantity-btn:hover {
+  background-color: #4a4a4a;
+  border-color: #777;
+}
+.quantity-input-wrapper .quantity-btn:active {
+  background-color: #6a6a6a;
+}
+
+.input-error {
+  color: #ef5350 !important;
+  border-color: #ef5350 !important;
+  animation: shake 0.5s;
+}
+
+@keyframes shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-4px); }
+  40%, 60% { transform: translateX(4px); }
+}
+
+/* --- Стили для итогов (BoM) в рецептах --- */
+.bill-of-materials-section {
+  margin-top: 25px;
+  padding: 20px;
+  background-color: #1f1f1f;
+  border: 1px solid #3a3a3a;
+  border-radius: 6px;
+  position: relative;
+}
+.bill-of-materials-section h4 {
+  color: #f2c200; margin-top: 0; margin-bottom: 15px; border-bottom: 1px solid #444; padding-bottom: 10px;
+}
+
+.bill-of-materials-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+}
+
+@media (min-width: 992px) {
+  .bill-of-materials-layout {
+    grid-template-columns: 2fr 1fr;
+  }
+}
+
+.bom-main-column {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.materials-column, .surplus-column, .owned-materials-column, .cost-and-energy-column {
+  background-color: #252525; padding: 15px; border-radius: 4px;
+}
+.bill-of-materials-layout h5 { margin: 0 0 15px 0; font-size: 1.1em; color: #e0e0e0; }
+
+/* Общие стили для списков в итогах */
+.summary-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.summary-list-item { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background-color: #2a2a2a; border-radius: 4px; font-size: 0.9em; border: 1px solid #3a3a3a; padding: 8px 12px; justify-content: space-between; }
+.summary-list-item > .item-info { flex-grow: 1; flex-basis: 200px; display: flex; align-items: center; gap: 10px; }
+.summary-list-item > .item-data { display: flex; align-items: center; gap: 15px; flex-wrap: wrap; justify-content: flex-end; flex-grow: 1; flex-basis: 300px; }
+.summary-icon { width: 28px; height: 28px; }
+.item-name { font-size: 0.95em; }
+.price-controls { display: flex; align-items: center; flex-wrap: nowrap; gap: 10px; }
+.price-input { width: 90px; }
+.cost-cell { font-weight: bold; white-space: nowrap; }
+.total-cost-cell { color: #f2c200; }
+.surplus-amount { font-weight: bold; color: #66bb6a; }
+
+.cost-and-energy-column {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+.energy-cost-input-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background-color: #2f2f2f;
+    padding: 10px 15px;
+    border-radius: 6px;
+}
+.energy-cost-input-group label {
+    font-weight: bold;
+    white-space: nowrap;
+}
+.energy-cost-input-group input {
+    width: 120px;
+    padding: 8px;
+    font-size: 1em;
+    background-color: #3f3f3f;
+    color: #fff;
+    border: 1px solid #555;
+    border-radius: 4px;
+    text-align: right;
+    -moz-appearance: textfield;
+}
+.energy-cost-input-group input::-webkit-outer-spin-button,
+.energy-cost-input-group input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.cost-and-energy-column h5 { margin-bottom: 10px; }
+.cost-and-energy-column p { margin: 0; }
+
+.total-cost-summary { 
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 1.2em; 
+  font-weight: bold; 
+  color: #e0e0e0; 
+}
+.total-cost-summary strong { color: #f2c200; }
+.total-cost-incomplete { font-size: 1em; color: #aaa; font-style: italic; }
+.total-energy-summary { font-size: 1.1em; color: #ccc; }
+
+.bom-loading-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(31, 31, 31, 0.85); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 5; border-radius: 6px; transition: opacity 0.3s; }
+.bom-spinner { border: 4px solid rgba(255, 255, 255, 0.2); border-left-color: #f2c200; border-radius: 50%; width: 30px; height: 30px; animation: spin 1s linear infinite; }
+.loading-text { margin-top: 10px; color: #f2c200; font-size: 1em; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.cost-breakdown {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 1em;
+  color: #ccc;
+}
+.cost-breakdown strong {
+  color: #e0e0e0;
+}
+.cost-separator {
+  border: 0;
+  height: 1px;
+  background-color: #444;
+  margin: 8px 0;
+}
+
+/* --- Стили для Рынка Материалов --- */
+.market-controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 15px; flex-wrap: wrap; }
+.market-controls .search-container { flex-grow: 1; max-width: 400px; }
+.market-controls .search-container input { width: 100%; padding: 10px; font-size: 1em; background-color: #2c2c2c; border: 1px solid #444; border-radius: 5px; color: #fff; }
+.buttons-container { display: flex; gap: 10px; }
+.control-button { padding: 10px 15px; border: none; border-radius: 5px; cursor: pointer; transition: all 0.2s ease; font-weight: bold; display: flex; align-items: center; gap: 8px; }
+.fetch-button { background-color: #007bff; color: white; }
+.fetch-button:hover:not(:disabled) { background-color: #0056b3; }
+.save-button { background-color: #28a745; color: white; }
+.save-button:hover:not(:disabled) { background-color: #218838; }
+.save-button.status-saving { background-color: #f2c200; color: #1a1a1a; }
+.save-button.status-success { background-color: #28a745; }
+.save-button.status-error { background-color: #dc3545; }
+.control-button:disabled { background-color: #555; cursor: not-allowed; }
+.spinner-small { width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, 0.3); border-left-color: #fff; border-radius: 50%; animation: spin 1s linear infinite; }
+.loading-bar-container { width: 100%; background-color: #333; border-radius: 5px; margin-bottom: 20px; overflow: hidden; position: relative; height: 24px; }
+.loading-bar { height: 100%; background-color: #f2c200; width: 0%; transition: width 0.1s linear; }
+.progress-text { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #1a1a1a; font-weight: bold; font-size: 0.9em; text-shadow: 0 0 2px #fff; }
+.market-table { width: 100%; border-collapse: collapse; }
+.market-table th, .market-table td { padding: 8px 12px; border-bottom: 1px solid #333; text-align: left; vertical-align: middle; }
+.market-table th { background-color: #303030; color: #f2c200; position: sticky; top: 0; }
+.market-table th.sortable { cursor: pointer; }
+.market-table th.sortable:hover { background-color: #404040; }
+.market-table td.item-cell-container { padding: 0; }
+.item-cell { display: flex; align-items: center; gap: 10px; }
+.market-table .item-cell { padding: 8px 12px; transition: background-color 0.15s ease-in-out; cursor: pointer; }
+.market-table .item-cell:hover { background-color: #383838; }
+.item-cell img { width: 32px; height: 32px; }
+.price-input, .quantity-input { width: 80px; background-color: #2c2c2c; border: 1px solid #444; color: #fff; border-radius: 4px; padding: 4px; text-align: right; }
+.price-input:focus, .quantity-input:focus { border-color: #f2c200; outline: none; }
+.price-cheaper { color: #66bb6a; font-weight: bold; }
+.price-pricier { color: #ef5350; font-weight: bold; }
+
+.price-source-button {
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 0.9em;
+  width: 65px; /* Fixed width */
+  text-align: center;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  white-space: nowrap;
+}
+
+.price-source-button.auction {
+  background-color: #f2c200;
+  color: #1a1a1a;
+  border-color: #f2c200;
+}
+
+.price-source-button.manual {
+  background-color: #0d6efd;
+  color: #fff;
+  border-color: #0d6efd;
+}
+
+.price-source-button:hover {
+  opacity: 0.85;
+}
+
+.market-table tbody tr .actions-cell .actions-wrapper,
+.market-table tbody tr .quantity-input-wrapper .quantity-btn {
+  opacity: 0;
+  transition: opacity 0.2s ease-in-out;
+}
+
+.market-table tbody tr:hover .actions-cell .actions-wrapper,
+.market-table tbody tr:focus-within .actions-cell .actions-wrapper,
+.market-table tbody tr:hover .quantity-input-wrapper .quantity-btn,
+.market-table tbody tr:focus-within .quantity-input-wrapper .quantity-btn {
+  opacity: 1;
+}
+
+.actions-cell .control-button {
+  padding: 5px;
+  width: 34px;
+  height: 34px;
+  font-size: 1.2em;
+  background-color: #383838;
+  color: #fff;
+  border: 1px solid #555;
+}
+
+.actions-cell .control-button:hover:not(:disabled) {
+  background-color: #4a4a4a;
+  border-color: #777;
+}
+
+.actions-cell .update-single-button .spinner-small {
+  width: 18px;
+  height: 18px;
+}
+
+.actions-cell .expand-button:hover {
+  color: #1a1a1a;
+  background-color: #f2c200;
+  border-color: #f2c200;
+}
+
+.chart-row td {
+  padding: 0 !important; /* Убираем стандартные паддинги */
+  border-bottom: 1px solid #333;
+  background-color: #1e1e1e !important; /* Темный фон для выделения */
+}
+.chart-row > td > div { /* Контейнер графика внутри ячейки */
+  padding: 20px;
+}
+
+.actions-wrapper {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+/* New Chart Styles */
+.chart-tooltip p {
+  white-space: pre-wrap;
+}
+
+.aggregation-controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-left: auto;
+}
+.aggregation-button {
+  padding: 6px 12px;
+  border: 1px solid #555;
+  background-color: #383838;
+  color: #ccc;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: 0.9em;
+}
+.aggregation-button:hover {
+  background-color: #4a4a4a;
+  border-color: #777;
+  color: #fff;
+}
+.aggregation-button.active {
+  background-color: #f2c200;
+  color: #1a1a1a;
+  border-color: #f2c200;
+  font-weight: bold;
+}
+.aggregation-button.reset {
+  background-color: #5a3838;
+}
+.aggregation-button.reset.active, .aggregation-button.reset:hover {
+  background-color: #dc3545;
+  border-color: #dc3545;
+  color: #fff;
+}
+.volume-bar {
+  fill: #42a5f5;
+  opacity: 0.7;
+  transition: opacity 0.2s ease-in-out;
+}
+.volume-bar:hover {
+  opacity: 1;
+}
+
+/* --- Стили для кастомных чекбоксов --- */
+.custom-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.owned-checkbox-hidden {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  cursor: pointer;
+}
+
+.custom-checkbox-styled {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  background-color: #2c2c2c;
+  border: 1px solid #555;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+  position: relative;
+  flex-shrink: 0; /* Чтобы не сжимался */
+}
+
+.custom-checkbox-label:hover .custom-checkbox-styled {
+  border-color: #888;
+}
+
+.owned-checkbox-hidden:checked + .custom-checkbox-styled {
+  background-color: #f2c200;
+  border-color: #f2c200;
+}
+
+.custom-checkbox-styled::after {
+  content: '';
+  position: absolute;
+  display: none;
+  left: 6px;
+  top: 2px;
+  width: 5px;
+  height: 10px;
+  border: solid #1a1a1a;
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+}
+
+.owned-checkbox-hidden:checked + .custom-checkbox-styled::after {
+  display: block;
+}
+
+.owned-checkbox-hidden:focus-visible + .custom-checkbox-styled {
+  outline: 2px solid #f2c200;
+  outline-offset: 1px;
+}
+
+/* --- Доступность --- */
+[role="button"],
+[role="link"],
+button {
+  cursor: pointer;
+}
+[role="button"]:focus-visible,
+[role="link"]:focus-visible,
+button:focus-visible {
+  outline: 2px solid #f2c200;
+  outline-offset: 1px;
+}
+
+/* --- Цвета рангов --- */
+.color-rank-default { color: #e0e0e0; }
+.color-rank-newbie { color: #66bb6a; } /* Green */
+.color-rank-stalker { color: #42a5f5; } /* Blue */
+.color-rank-veteran { color: #ab47bc; } /* Purple */
+.color-rank-master { color: #ffa726; } /* Orange */
+.color-rank-legend { color: #ef5350; } /* Red */
+.color-rank-quest-item { color: #ffee58; }
+
+/* --- Цвета качества артефактов --- */
+.color-quality-0 { color: #9e9e9e; }
+.color-quality-1 { color: #66bb6a; }
+.color-quality-2 { color: #42a5f5; }
+.color-quality-3 { color: #ab47bc; }
+.color-quality-4 { color: #ef5350; }
+.color-quality-5 { color: #ffa726; }
+
+
+.item-fade-move,
+.item-fade-enter-active,
+.item-fade-leave-active {
+  transition: all 0.5s ease;
+}
+.item-fade-enter-from {
+  opacity: 0;
+  transform: translateY(30px);
+}
+.item-fade-leave-to {
+  opacity: 0;
+  transform: scale(0.8);
+}
+
+/* --- Стили для ID предмета --- */
+.item-id-tag {
+  color: #6c757d;
+  font-size: 0.8em;
+  margin-left: 6px;
+  font-weight: normal;
+  cursor: pointer;
+  transition: color 0.2s ease-in-out;
+  user-select: none;
+  font-style: italic;
+}
+
+.item-id-tag:hover {
+  color: #adb5bd;
+}

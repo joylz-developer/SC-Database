@@ -1,11 +1,31 @@
-<div align="center">
+# Stalcraft Database Viewer (Vue/Express)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Это приложение позволяет просматривать и искать предметы из игры Stalcraft. Оно использует официальный STALCRAFT Explore API.
 
-  <h1>Built with AI Studio</h2>
+Приложение разделено на две части:
+*   **frontend**: Vue 3 приложение для отображения данных.
+*   **backend**: Express.js прокси-сервер для безопасного взаимодействия с STALCRAFT API, решающий проблемы с CORS и управлением токенами доступа.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Локальная настройка и запуск
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+**Требования:**
+*   Node.js (рекомендуется v16+)
+*   NPM (обычно поставляется с Node.js)
 
-</div>
+**Запуск приложения:**
+
+1.  **Установите зависимости для всего проекта:**
+    *   В корневой директории проекта выполните команду:
+    ```bash
+    npm install
+    ```
+    *Эта команда установит зависимости как для frontend, так и для backend благодаря использованию npm workspaces.*
+
+2.  **Запустите сервер для разработки:**
+    *   В корневой директории проекта выполните:
+    ```bash
+    npm run dev
+    ```
+    *Эта команда одновременно запустит Vue-приложение (обычно на порту `5173`) и Express-сервер на порту `3001`.*
+
+После запуска откройте ваш браузер и перейдите по адресу, который укажет в консоли Vite (например, `http://localhost:5173`).
