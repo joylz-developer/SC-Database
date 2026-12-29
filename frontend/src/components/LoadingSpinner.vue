@@ -18,50 +18,45 @@ defineProps<{
 </script>
 
 <style scoped>
-/* Полупрозрачный фон на весь экран */
 .loading-spinner-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(0, 0, 0, 0.5); /* Черный с прозрачностью */
+  inset: 0;
+  background-color: rgba(5, 7, 10, 0.62);
+  backdrop-filter: blur(4px);
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 9999; /* Поверх всех остальных элементов */
+  z-index: 9999;
 }
 
-/* Контейнер для самого спиннера и сообщения */
 .loading-spinner {
   display: flex;
   flex-direction: column;
   align-items: center;
-  color: #f2c200; /* Цвет текста сообщения */
-  background-color: #2c2c2c; /* Фон контейнера спиннера */
-  padding: 20px 30px;
-  border-radius: 8px;
-  box-shadow: 0 0 15px rgba(0,0,0,0.5);
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  padding: 24px 32px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
 }
 
-/* Анимированный элемент спиннера */
 .spinner {
-  border: 4px solid rgba(255, 255, 255, 0.3); /* Светлый ободок */
-  border-left-color: #f2c200; /* Активный сегмент спиннера */
-  border-radius: 50%; /* Круглая форма */
-  width: 40px;
-  height: 40px;
-  animation: spin 1s linear infinite; /* Анимация вращения */
-  margin-bottom: 15px;
+  border: 3px solid rgba(255, 255, 255, 0.12);
+  border-left-color: var(--accent);
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  animation: spin 0.8s linear infinite;
+  margin-bottom: 14px;
 }
 
-/* Текст сообщения под спиннером */
 p {
   margin: 0;
-  font-size: 1em;
+  font-size: 13px;
+  color: var(--text-secondary);
 }
 
-/* Анимация вращения */
 @keyframes spin {
   to {
     transform: rotate(360deg);

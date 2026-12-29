@@ -128,46 +128,72 @@ export async function fetchItemDetails(path: string): Promise<FullItemData> {
   }
 }
 
+const AUCTION_LOTS_CACHE_TTL_MS = 60_000;
+const auctionLotsCache = new Map<string, { data: AuctionLot[]; fetchedAt: number }>();
+const auctionLotsInFlight = new Map<string, Promise<AuctionLot[]>>();
+
 /**
- * Fetches auction lots for a specific item.
+ * Fetches auction lots for a specific item with a short in-memory cache.
  * @param itemId The ID of the item.
+ * @param forceRefresh Bypass cache and request fresh lots from the backend.
  * @returns A promise that resolves to an array of auction lots.
  */
-export async function fetchAuctionLots(itemId: string): Promise<AuctionLot[]> {
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/auction/ru/${itemId}/lots`);
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(
-        `Failed to fetch auction lots: ${
-          errorData.message || response.statusText
-        }`
-      );
+export async function fetchAuctionLots(itemId: string, forceRefresh = false): Promise<AuctionLot[]> {
+  if (!forceRefresh) {
+    const cached = auctionLotsCache.get(itemId);
+    if (cached && Date.now() - cached.fetchedAt < AUCTION_LOTS_CACHE_TTL_MS) {
+      return cached.data;
     }
-    const data = await response.json();
-
-    if (data && Array.isArray(data.lots)) {
-      return data.lots.map((lot: any, index: number) => ({
-        lotId:
-          (lot.lot_id ?? lot.lotId) ||
-          `${lot.start_time ?? lot.startTime}-${
-            lot.buyout_price ?? lot.buyoutPrice
-          }-${index}`,
-        itemId: lot.item_id ?? lot.itemId,
-        amount: lot.amount,
-        startPrice: lot.start_price ?? lot.startPrice,
-        currentPrice: lot.current_price ?? lot.currentPrice,
-        buyoutPrice: lot.buyout_price ?? lot.buyoutPrice,
-        startTime: lot.start_time ?? lot.startTime,
-        endTime: lot.end_time ?? lot.endTime,
-        additional: lot.additional,
-      }));
+    const existingRequest = auctionLotsInFlight.get(itemId);
+    if (existingRequest) {
+      return existingRequest;
     }
-    return [];
-  } catch (error) {
-    console.error(`Failed to fetch auction lots for ${itemId}:`, error);
-    return [];
   }
+
+  const requestPromise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auction/ru/${itemId}/lots`);
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(
+          `Failed to fetch auction lots: ${
+            errorData.message || response.statusText
+          }`
+        );
+      }
+      const data = await response.json();
+
+      const lots: AuctionLot[] =
+        data && Array.isArray(data.lots)
+          ? data.lots.map((lot: any, index: number) => ({
+              lotId:
+                (lot.lot_id ?? lot.lotId) ||
+                `${lot.start_time ?? lot.startTime}-${
+                  lot.buyout_price ?? lot.buyoutPrice
+                }-${index}`,
+              itemId: lot.item_id ?? lot.itemId,
+              amount: lot.amount,
+              startPrice: lot.start_price ?? lot.startPrice,
+              currentPrice: lot.current_price ?? lot.currentPrice,
+              buyoutPrice: lot.buyout_price ?? lot.buyoutPrice,
+              startTime: lot.start_time ?? lot.startTime,
+              endTime: lot.end_time ?? lot.endTime,
+              additional: lot.additional,
+            }))
+          : [];
+
+      auctionLotsCache.set(itemId, { data: lots, fetchedAt: Date.now() });
+      return lots;
+    } catch (error) {
+      console.error(`Failed to fetch auction lots for ${itemId}:`, error);
+      return [];
+    } finally {
+      auctionLotsInFlight.delete(itemId);
+    }
+  })();
+
+  auctionLotsInFlight.set(itemId, requestPromise);
+  return requestPromise;
 }
 
 export async function fetchPriceHistory(itemId: string, region: string = 'ru', limit: number = 200, offset: number = 0): Promise<PriceHistoryResponse> {

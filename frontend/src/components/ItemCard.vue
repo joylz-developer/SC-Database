@@ -1,9 +1,11 @@
 <template>
   <div class="item-card" role="button" :aria-label="`Открыть детали для ${itemName}`" tabindex="0">
-    <img :src="imageUrl" :alt="itemName" :title="itemName" />
-    <div class="item-name" :class="itemColorClass">
-      {{ itemName }}
-      <span class="item-id-tag" @click.stop="copyId">{{ itemIdFormatted }}</span>
+    <div class="item-icon-wrap">
+      <img :src="imageUrl" :alt="itemName" :title="itemName" loading="lazy" />
+    </div>
+    <div class="item-card-body">
+      <div class="item-name" :class="itemColorClass">{{ itemName }}</div>
+      <span class="item-id-tag" @click.stop="copyId" title="Нажмите, чтобы скопировать ID">{{ itemIdFormatted }}</span>
     </div>
   </div>
 </template>
@@ -60,65 +62,65 @@ const copyId = async (event: MouseEvent) => {
 </script>
 
 <style scoped>
-/* Стили для карточки предмета */
 .item-card {
-  background-color: #252525;
-  /* Цвет фона */
-  border: 1px solid #333;
-  /* Граница */
-  border-radius: 8px;
-  /* Скругление углов */
-  padding: 15px;
-  /* Внутренние отступы */
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 14px 12px 12px;
   text-align: center;
-  /* Центрирование текста */
   display: flex;
-  /* Flex-контейнер */
   flex-direction: column;
-  /* Элементы в столбец */
   align-items: center;
-  /* Центрирование по горизонтали */
-  justify-content: space-between;
-  /* Распределение пространства между элементами */
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-  /* Плавные переходы для анимации */
+  gap: 12px;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast),
+    border-color var(--transition-fast), background-color var(--transition-fast);
   cursor: pointer;
-  /* Курсор в виде руки */
 }
 
-/* Стили карточки при наведении или фокусе */
 .item-card:hover,
 .item-card:focus-visible {
-  transform: translateY(-5px);
-  /* Сдвиг вверх */
-  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
-  /* Тень */
-  border-color: #555;
-  /* Цвет границы */
-  outline: 2px solid #f2c200;
-  /* Стиль фокуса для доступности */
+  transform: translateY(-3px);
+  background-color: var(--bg-surface-2);
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-md);
+  outline: none;
 }
 
-/* Изображение предмета */
-.item-card img {
-  width: 80px;
-  /* Ширина */
-  height: 80px;
-  /* Высота */
-  margin-bottom: 10px;
-  /* Отступ снизу */
+.item-icon-wrap {
+  width: 100%;
+  height: 86px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.04) 0%, transparent 72%);
+}
+
+.item-icon-wrap img {
+  width: 68px;
+  height: 68px;
   object-fit: contain;
-  /* Масштабирование с сохранением пропорций */
+  transition: transform var(--transition-fast);
 }
 
-/* Название предмета */
-.item-card .item-name {
-  font-size: 14px;
-  /* Размер шрифта */
-  font-weight: bold;
-  /* Жирное начертание */
+.item-card:hover .item-icon-wrap img {
+  transform: scale(1.07);
+}
+
+.item-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-grow: 1;
+  width: 100%;
+}
+
+.item-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
   word-break: break-word;
-  /* Перенос длинных слов */
-  /* color: #e0e0e0;  Rank color class will override this */
 }
 </style>

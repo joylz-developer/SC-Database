@@ -382,171 +382,166 @@ const handleSave = async () => {
 
 <style scoped>
 .save-button:not([disabled]) {
-  background-color: #007bff;
+  background-color: var(--info);
+  color: #fff;
 }
 
 .save-button:not([disabled]):hover {
-  background-color: #0056b3;
+  background-color: #2563eb;
 }
 
 .save-button.status-saving {
-  background-color: #f2c200;
-  color: #1a1a1a;
+  background-color: var(--accent);
+  color: #0b0d11;
 }
 
 .save-button.status-success {
-  background-color: #28a745;
+  background-color: var(--success);
+  color: #0b0d11;
 }
 
 .save-button.status-error {
-  background-color: #dc3545;
+  background-color: var(--danger);
+  color: #fff;
 }
 
 .bonus-crafting-container {
-  padding-top: 20px;
+  padding-top: 4px;
 }
 
 .table-container {
-  max-height: calc(100vh - 150px);
+  max-height: calc(100vh - 180px);
   overflow-y: auto;
-  border: 1px solid #444;
-  border-radius: 5px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
 
 .bonus-controls {
   display: flex;
   justify-content: flex-end;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .save-button {
-  color: white;
-  padding: 10px 20px;
+  color: #fff;
+  padding: 9px 18px;
   border: none;
-  border-radius: 5px;
-  font-size: 1em;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.2s, opacity 0.2s, color 0.2s;
+  transition: all var(--transition-fast);
 }
 
 .save-button:disabled {
-  opacity: 0.7;
+  opacity: 0.6;
   cursor: not-allowed;
 }
 
 .save-button[disabled] {
-  background-color: #555;
+  background-color: var(--bg-surface-3);
+  color: var(--text-muted);
 }
-
 
 .bonus-crafting-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .bonus-crafting-table thead th {
-  background-color: #383838;
-  color: #f2c200;
+  background-color: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   position: sticky;
   top: 0;
   z-index: 2;
   padding: 12px;
   text-align: left;
-  border-bottom: 2px solid #555;
+  border-bottom: 1px solid var(--border-default);
 }
 
 .bonus-crafting-table td {
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--border-subtle);
   padding: 12px 10px;
   vertical-align: middle;
-  transition: background-color 0.3s ease;
+  transition: background-color var(--transition-fast);
 }
 
 .bonus-crafting-table tbody tr:not(.category-header-row):nth-child(even) td {
-  background-color: #2a2a2a;
+  background-color: rgba(255, 255, 255, 0.015);
 }
 
-.bonus-crafting-table tbody tr:not(.category-header-row):nth-child(odd) td {
-  background-color: #252525;
+.bonus-crafting-table tbody tr:not(.category-header-row):hover td {
+  background-color: var(--bg-surface-2);
 }
 
 .category-header-row th {
-  background-color: #1e1e1e !important;
-  padding: 12px;
-  border-top: 2px solid #555;
-  border-bottom: 2px solid #555;
+  background-color: var(--bg-canvas) !important;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-default);
   cursor: pointer;
   position: sticky;
-  top: 53px;
+  top: 40px;
   z-index: 1;
 }
 
 .category-header-row:hover th {
-  background-color: #282828 !important;
+  background-color: var(--bg-surface-2) !important;
 }
 
 .category-header-content {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 1.2em;
-  color: #f2c200;
-  font-weight: bold;
+  font-size: 14px;
+  color: var(--accent);
+  font-weight: 600;
 }
 
-.category-header-content>div {
+.category-header-content > div {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .collapse-icon {
   font-size: 0.8em;
-  transition: transform 0.2s ease-in-out;
+  transition: transform var(--transition-fast);
   display: inline-block;
 }
 
 .category-counter {
-  font-size: 0.9em;
-  color: #ccc;
-  font-weight: normal;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
 }
 
 tr[class*="level-highlight-"] td:first-child {
-  border-left-width: 8px;
+  border-left-width: 4px;
   border-left-style: solid;
 }
 
-.level-highlight-1 td:first-child {
-  border-left-color: #66bb6a;
-}
-
-.level-highlight-2 td:first-child {
-  border-left-color: #42a5f5;
-}
-
-.level-highlight-3 td:first-child {
-  border-left-color: #ab47bc;
-}
-
-.level-highlight-4 td:first-child {
-  border-left-color: #ef5350;
-}
-
-.level-highlight-5 td:first-child {
-  border-left-color: #ffa726;
-}
-
-.level-highlight-0 td:first-child {
-  border-left-color: #9e9e9e;
-}
+.level-highlight-1 td:first-child { border-left-color: #4ade80; }
+.level-highlight-2 td:first-child { border-left-color: #60a5fa; }
+.level-highlight-3 td:first-child { border-left-color: #c084fc; }
+.level-highlight-4 td:first-child { border-left-color: #f87171; }
+.level-highlight-5 td:first-child { border-left-color: #fb923c; }
+.level-highlight-0 td:first-child { border-left-color: #94a3b8; }
 
 .level-cell {
-  font-weight: bold;
+  font-weight: 600;
+  font-family: var(--font-mono);
   text-align: center;
-  font-size: 1.1em;
+  font-size: 14px;
 }
 
 .craft-item-cell {
@@ -559,6 +554,7 @@ tr[class*="level-highlight-"] td:first-child {
 .craft-item-cell img {
   width: 32px;
   height: 32px;
+  object-fit: contain;
 }
 
 .ingredients-list {
@@ -570,13 +566,14 @@ tr[class*="level-highlight-"] td:first-child {
 .ingredients-list li {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   margin-bottom: 4px;
 }
 
 .ingredients-list img {
   width: 20px;
   height: 20px;
+  object-fit: contain;
 }
 
 .bonus-rule-cell {
@@ -595,6 +592,8 @@ tr[class*="level-highlight-"] td:first-child {
   gap: 8px;
   cursor: pointer;
   user-select: none;
+  font-size: 13px;
+  color: var(--text-secondary);
 }
 
 .bonus-rule-options input[type="radio"] {
@@ -603,46 +602,52 @@ tr[class*="level-highlight-"] td:first-child {
 
 .radio-custom {
   display: inline-block;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  border: 2px solid #777;
+  border: 2px solid var(--border-strong);
   position: relative;
-  transition: border-color 0.2s;
+  transition: border-color var(--transition-fast);
   flex-shrink: 0;
 }
 
 .radio-custom::after {
   content: '';
   display: block;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background-color: #f2c200;
+  background-color: var(--accent);
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%) scale(0);
-  transition: transform 0.2s;
+  transition: transform var(--transition-fast);
 }
 
-input[type="radio"]:checked+.radio-custom {
-  border-color: #f2c200;
+input[type="radio"]:checked + .radio-custom {
+  border-color: var(--accent);
 }
 
-input[type="radio"]:checked+.radio-custom::after {
+input[type="radio"]:checked + .radio-custom::after {
   transform: translate(-50%, -50%) scale(1);
 }
 
 .bonus-value-input {
-  width: 60px;
-  padding: 4px;
-  margin-left: 10px;
-  background-color: #3f3f3f;
-  border: 1px solid #555;
-  color: #fff;
-  border-radius: 4px;
+  width: 64px;
+  padding: 4px 8px;
+  margin-left: 8px;
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  border-radius: var(--radius-sm);
   -moz-appearance: textfield;
+}
+
+.bonus-value-input:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 
 .bonus-value-input::-webkit-outer-spin-button,
@@ -656,24 +661,26 @@ input[type="radio"]:checked+.radio-custom::after {
 }
 
 .recipe-variant-tabs {
-  display: flex;
-  gap: 5px;
+  display: inline-flex;
+  gap: 4px;
   flex-wrap: wrap;
 }
 
 .variant-tab-button {
-  padding: 4px 8px;
-  font-size: 0.85em;
-  background-color: #333;
-  color: #ccc;
-  border: 1px solid #444;
-  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  background-color: var(--bg-surface-2);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .variant-tab-button.active {
-  background-color: #f2c200;
-  color: #1a1a1a;
-  font-weight: bold;
+  background-color: var(--accent);
+  color: #0b0d11;
+  border-color: var(--accent);
+  font-weight: 600;
 }
 </style>

@@ -1,35 +1,49 @@
 <template>
   <div class="container">
-    <div class="title-container">
-      <h1 v-if="appView === 'list'">Поиск по базе данных Stalcraft</h1>
-      <h1 v-else-if="appView === 'bonus'">Настройка бонусов крафта</h1>
-      <h1 v-else-if="appView === 'materials'">Рынок материалов</h1>
-      <h1 v-else>Детали предмета</h1>
-      <div class="nav-buttons">
-        <button v-if="appView !== 'list' || selectedItemPath" @click="goHome" class="nav-button home-button"
-          aria-label="На главную">
-          🏠 Поиск
+    <header class="title-container">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">SC</div>
+        <div>
+          <h1 v-if="appView === 'list'">База данных Stalcraft</h1>
+          <h1 v-else-if="appView === 'bonus'">Бонусы крафта</h1>
+          <h1 v-else-if="appView === 'materials'">Рынок материалов</h1>
+          <h1 v-else>Детали предмета</h1>
+          <span class="title-subtitle">STALCRAFT · Explore DB</span>
+        </div>
+      </div>
+      <nav class="nav-buttons" aria-label="Основная навигация">
+        <button @click="goHome" :class="['nav-button', { active: appView === 'list' }]"
+          aria-label="Поиск">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          Поиск
         </button>
-        <button v-if="appView !== 'bonus'" @click="navigateToBonusPage" class="nav-button"
-          aria-label="На страницу настройки бонусов">
+        <button @click="navigateToBonusPage" :class="['nav-button', { active: appView === 'bonus' }]"
+          aria-label="Настройка бонусов крафта">
           Бонусы крафта
         </button>
-        <button v-if="appView !== 'materials'" @click="navigateToMaterialsMarket" class="nav-button"
-          aria-label="На страницу рынка материалов">
+        <button @click="navigateToMaterialsMarket" :class="['nav-button', { active: appView === 'materials' }]"
+          aria-label="Рынок материалов">
           Рынок материалов
         </button>
-      </div>
-    </div>
+      </nav>
+    </header>
 
     <div v-if="appView === 'list'" class="search-and-filter-controls">
       <div class="search-container">
-        <input type="text" v-model="searchTerm" id="appSearchInput" placeholder="Введите название предмета..."
+        <span class="search-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        </span>
+        <input type="text" v-model="searchTerm" id="appSearchInput" placeholder="Поиск по названию предмета..."
           aria-label="Поиск предметов" @input="scrollToTop" />
         <button v-if="searchTerm" @click="clearSearch" class="clear-search-button" aria-label="Очистить поиск">
           &#x2715;
         </button>
       </div>
-      <button @click="isFilterPanelOpen = true" class="open-filters-button">Фильтры и сортировка</button>
+      <button @click="isFilterPanelOpen = true" class="open-filters-button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+        Фильтры
+        <span v-if="activeFiltersList.length > 0" class="filter-badge">{{ activeFiltersList.length }}</span>
+      </button>
     </div>
 
     <!-- Active Filters Display -->
@@ -41,12 +55,18 @@
       </span>
     </div>
 
+    <div v-if="appView === 'list' && !isLoading && allItems.length > 0" class="results-meta">
+      <span>Найдено предметов: {{ filteredItems.length }} (показано {{ displayedItems.length }})</span>
+    </div>
+
     <!-- Filter Panel -->
     <div v-if="isFilterPanelOpen" class="overlay" @click="isFilterPanelOpen = false"></div>
     <div class="filter-sidebar" :class="{ 'is-open': isFilterPanelOpen }">
-      <button @click="isFilterPanelOpen = false" class="close-sidebar-button"
-        aria-label="Закрыть панель фильтров">&times;</button>
-      <h2>Фильтры и Сортировка</h2>
+      <div class="sidebar-top-bar">
+        <h2>Фильтры и сортировка</h2>
+        <button @click="isFilterPanelOpen = false" class="close-sidebar-button"
+          aria-label="Закрыть панель фильтров">&times;</button>
+      </div>
       <div class="filters-container-sidebar">
         <div class="filter-group">
           <div class="filter-header">
@@ -183,14 +203,18 @@ const categories: Record<string, string> = {
   weapon: 'Оружие',
   armor: 'Броня',
   containers: 'Контейнеры',
+  backpacks: 'Рюкзаки',
+  device: 'Устройства',
   artefact: 'Артефакты',
   medicine: 'Медицина',
   bullet: 'Патроны',
   attachment: 'Обвесы',
+  weapon_modules: 'Модули',
   grenade: 'Гранаты',
   food: 'Еда',
   drink: 'Напитки',
   misc: 'Материалы',
+  cosmetics: 'Косметика',
   other: 'Прочее',
 };
 
@@ -465,7 +489,11 @@ const filteredItems = computed(() => {
     }
 
     // Category filter
-    const itemCategory = item.data.split('/')[2];
+    const pathParts = item.data.split('/');
+    let itemCategory = pathParts[2];
+    if (itemCategory === 'supply' && pathParts.length > 4) {
+      itemCategory = pathParts[3];
+    }
     if (activeCategoryFilters.value.size > 0 && !activeCategoryFilters.value.has(itemCategory)) {
       return false;
     }
@@ -568,15 +596,5 @@ const handleMarketItemUpdate = async (itemId: string, updatedData: Partial<Marke
 </script>
 
 <style>
-.search-and-filter-controls {
-  display: flex;
-  gap: 15px;
-  align-items: center;
-  margin-bottom: 20px;
-}
-
-.search-container {
-  flex-grow: 1;
-  position: relative;
-}
+/* Styles are defined in src/assets/styles/global.css */
 </style>

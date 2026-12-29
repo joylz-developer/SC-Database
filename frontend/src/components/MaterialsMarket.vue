@@ -536,13 +536,15 @@ function getPriceClass(materialId: string) {
 .table-container {
   max-height: calc(100vh - 200px);
   overflow-y: auto;
-  border: 1px solid #444;
-  border-radius: 5px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
 
 .actions-wrapper {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   justify-content: center;
 }
 

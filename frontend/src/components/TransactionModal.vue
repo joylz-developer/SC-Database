@@ -207,45 +207,43 @@ const formatTime = (dateString: string) => {
 <style scoped>
 .modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(0, 0, 0, 0.7);
+  inset: 0;
+  background-color: rgba(5, 7, 10, 0.72);
   display: flex;
   justify-content: center;
   align-items: center;
   z-index: 1000;
-  backdrop-filter: blur(5px);
+  backdrop-filter: blur(6px);
 }
 
 .modal-content {
-  background: #2c2c2c;
-  padding: 25px;
-  border-radius: 8px;
-  width: 90%;
-  max-width: 800px;
-  max-height: 80vh;
+  background: var(--bg-surface);
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  width: 92%;
+  max-width: 820px;
+  max-height: 82vh;
   display: flex;
   flex-direction: column;
-  border: 1px solid #444;
-  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-lg);
 }
 
 .modal-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #444;
-  padding-bottom: 15px;
-  margin-bottom: 15px;
-  gap: 15px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  gap: 14px;
 }
 
 .modal-header h2 {
   margin: 0;
-  color: #f2c200;
-  font-size: 1.4em;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -260,8 +258,8 @@ const formatTime = (dateString: string) => {
   display: inline-flex;
   align-items: center;
   cursor: pointer;
-  font-size: 0.9em;
-  color: #ccc;
+  font-size: 12px;
+  color: var(--text-secondary);
   user-select: none;
 }
 
@@ -270,32 +268,34 @@ const formatTime = (dateString: string) => {
 }
 
 .custom-checkbox {
-  width: 18px;
-  height: 18px;
-  background-color: #3f3f3f;
-  border: 1px solid #555;
-  border-radius: 3px;
+  width: 16px;
+  height: 16px;
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
   margin-right: 8px;
   display: inline-block;
   position: relative;
+  transition: all var(--transition-fast);
 }
 
 .group-toggle input[type="checkbox"]:checked + .custom-checkbox {
-  background-color: #f2c200;
+  background-color: var(--accent);
+  border-color: var(--accent);
 }
 
 .custom-checkbox::after {
   content: '';
   position: absolute;
-  left: 6px;
-  top: 2px;
-  width: 5px;
-  height: 10px;
-  border: solid #1a1a1a;
-  border-width: 0 3px 3px 0;
+  left: 4.5px;
+  top: 1.5px;
+  width: 4px;
+  height: 8px;
+  border: solid #0b0d11;
+  border-width: 0 2px 2px 0;
   transform: rotate(45deg);
   opacity: 0;
-  transition: opacity 0.2s;
+  transition: opacity var(--transition-fast);
 }
 
 .group-toggle input[type="checkbox"]:checked + .custom-checkbox::after {
@@ -303,98 +303,120 @@ const formatTime = (dateString: string) => {
 }
 
 .close-button {
-  font-size: 2.5rem;
-  font-weight: bold;
-  color: #aaa;
-  background: none;
-  border: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  font-size: 20px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
   cursor: pointer;
   line-height: 1;
-  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-fast);
 }
+
 .close-button:hover {
-  color: #fff;
+  color: var(--text-primary);
+  background-color: var(--bg-surface-3);
+  border-color: var(--border-default);
 }
 
 .modal-body {
   overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
 }
 
 .transaction-table {
   width: 100%;
   border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .transaction-table th,
 .transaction-table td {
   padding: 10px 12px;
   text-align: left;
-  border-bottom: 1px solid #3c3c3c;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .transaction-table th {
-  background-color: #383838;
-  color: #ddd;
+  background-color: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   position: sticky;
   top: 0;
+  border-bottom: 1px solid var(--border-default);
 }
 
 .transaction-table th.sortable {
   cursor: pointer;
   user-select: none;
 }
+
 .transaction-table th.sortable:hover {
-  background-color: #4a4a4a;
-}
-.transaction-table th.sortable span {
-  color: #f2c200;
-  margin-left: 5px;
+  background-color: var(--bg-surface-3);
+  color: var(--text-primary);
 }
 
-.transaction-table tbody tr:nth-child(even) {
-  background-color: #252525;
+.transaction-table th.sortable span {
+  color: var(--accent);
+  margin-left: 4px;
 }
-.transaction-table tbody tr:hover {
-  background-color: #3a3a3a;
+
+.transaction-table tbody tr:hover td {
+  background-color: var(--bg-surface-2);
 }
 
 .group-row.expandable {
   cursor: pointer;
-  font-weight: bold;
-  background-color: #333 !important;
+  font-weight: 600;
+  background-color: var(--bg-surface-2) !important;
 }
-.group-row.expandable:hover {
-    background-color: #404040 !important;
+
+.group-row.expandable:hover td {
+  background-color: var(--bg-surface-3) !important;
 }
 
 .expand-icon {
   display: inline-block;
   width: 1em;
-  transition: transform 0.2s;
+  color: var(--accent);
+  transition: transform var(--transition-fast);
 }
-.sub-row {
-  background-color: #202020 !important;
+
+.sub-row td {
+  background-color: rgba(11, 13, 17, 0.55) !important;
 }
+
 .sub-row td:first-child {
-  padding-left: 30px;
+  padding-left: 28px;
   position: relative;
 }
+
 .sub-row td:first-child::before {
   content: '↳';
   position: absolute;
   left: 12px;
-  color: #888;
+  color: var(--text-muted);
 }
 
 .group-count {
-  font-size: 0.85em;
-  color: #aaa;
-  font-weight: normal;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 500;
 }
 
 .no-data td {
   text-align: center;
-  padding: 20px;
-  color: #888;
+  padding: 28px;
+  color: var(--text-muted);
 }
 </style>

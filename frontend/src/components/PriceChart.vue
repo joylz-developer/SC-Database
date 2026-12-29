@@ -3,78 +3,128 @@
     <div class="chart-header">
       <div class="header-main">
         <h3>История покупок</h3>
+        <span class="header-hint" v-if="chartData.length > 0">
+          Колесо — масштаб · Перетаскивание — сдвиг
+        </span>
       </div>
       <div class="header-controls">
-         <div v-if="isArtifact" class="aggregation-controls">
-            <button 
-              v-for="q in Object.keys(artifactQualityMap)" 
-              :key="`q-chart-filter-${q}`"
-              @click="toggleQualityFilter(Number(q))"
-              :class="['aggregation-button', { active: activeQualityFilters.has(Number(q)) }]"
-              :style="activeQualityFilters.has(Number(q)) ? { backgroundColor: artifactQualityMap[Number(q)].color, color: '#1a1a1a', borderColor: artifactQualityMap[Number(q)].color } : {}">
-              {{ artifactQualityMap[Number(q)].name }}
-            </button>
-            <button @click="activeQualityFilters.clear()" class="aggregation-button reset" v-if="activeQualityFilters.size > 0">Сбросить</button>
-         </div>
+        <div v-if="isArtifact" class="aggregation-controls">
+          <button
+            v-for="q in Object.keys(artifactQualityMap)"
+            :key="`q-chart-filter-${q}`"
+            @click="toggleQualityFilter(Number(q))"
+            :class="['aggregation-button', { active: activeQualityFilters.has(Number(q)) }]"
+            :style="activeQualityFilters.has(Number(q)) ? { backgroundColor: artifactQualityMap[Number(q)].color, color: '#0b0d11', fontWeight: 600 } : {}">
+            {{ artifactQualityMap[Number(q)].name }}
+          </button>
+          <button @click="activeQualityFilters.clear()" class="aggregation-button reset" v-if="activeQualityFilters.size > 0">Сбросить</button>
+        </div>
         <div class="aggregation-controls">
+          <button @click="resetFilters" :class="{ active: aggregationIntervalMs === null }"
+            class="aggregation-button">
+            Сделки
+          </button>
           <button v-for="btn in aggregationButtons" :key="btn.label" @click="setAggregation(btn.value)"
             :class="{ active: aggregationIntervalMs === btn.value }" class="aggregation-button">
             {{ btn.label }}
           </button>
-          <button @click="resetFilters" :class="{ active: aggregationIntervalMs === null }"
-            class="aggregation-button reset">
-            Сбросить
+        </div>
+        <div class="aggregation-controls">
+          <button
+            @click="hideOutliers = !hideOutliers"
+            :class="['aggregation-button outlier-toggle', { active: hideOutliers }]"
+            :title="hideOutliers ? 'Выбросы скрыты — нажмите, чтобы показать все сделки' : 'Нажмите, чтобы скрыть аномально дорогие и дешёвые сделки'"
+          >
+            Без выбросов<span v-if="hideOutliers && outlierCount > 0" class="outlier-badge">{{ outlierCount }}</span>
           </button>
         </div>
         <div class="settings-container">
-          <button @click.stop="isSettingsOpen = !isSettingsOpen" class="settings-button" title="Настройки">⚙️</button>
+          <button @click.stop="isSettingsOpen = !isSettingsOpen" class="settings-button" title="Настройки" aria-label="Настройки графика">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
           <div v-if="isSettingsOpen" class="settings-popover" ref="settingsPopoverRef">
-            <button @click="clearCache" class="clear-cache-button">Удалить кэш</button>
+            <button @click="clearCache" class="clear-cache-button">Удалить кэш истории</button>
           </div>
         </div>
       </div>
     </div>
+
+    <div v-if="priceStats && chartData.length > 0" class="chart-stats-strip">
+      <div class="stat-pill">
+        <span class="stat-label">Мин</span>
+        <span class="stat-value">{{ formatFullPrice(priceStats.min) }}</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">Средняя</span>
+        <span class="stat-value accent">{{ formatFullPrice(priceStats.avg) }}</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">Макс</span>
+        <span class="stat-value">{{ formatFullPrice(priceStats.max) }}</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">Записей</span>
+        <span class="stat-value">{{ priceStats.count }}</span>
+      </div>
+      <div v-if="hideOutliers && outlierCount > 0" class="stat-pill muted-pill">
+        <span class="stat-label">Скрыто выбросов</span>
+        <span class="stat-value">{{ outlierCount }}</span>
+      </div>
+    </div>
+
     <div v-if="isLoading && chartData.length === 0" class="chart-loading">Загрузка истории цен...</div>
     <div v-else-if="error" class="chart-error">{{ error }}</div>
     <div v-else-if="!chartData || chartData.length === 0" class="chart-empty">Нет данных о покупках.</div>
     <div v-else class="chart-container-with-legend">
       <div class="chart-wrapper" ref="chartWrapperRef" @mousemove="onMouseMove" @mouseleave="onMouseLeave"
-        :style="{ cursor: isPanning ? 'grabbing' : 'grab' }">
+        :style="{ cursor: isPanning ? 'grabbing' : 'crosshair' }">
         <!-- Price Chart -->
         <svg :width="width" :height="priceChartHeight" @wheel.prevent="onWheel" @mousedown.prevent="onMouseDown">
           <defs>
-            <clipPath id="chart-area-clip-price">
-              <rect :x="padding.left" :y="padding.top" :width="chartAreaWidth" :height="priceChartAreaHeight"></rect>
+            <clipPath :id="`chart-area-clip-price-${itemId}`">
+              <rect :x="padding.left - 4" :y="padding.top - 6" :width="chartAreaWidth + 8" :height="priceChartAreaHeight + 12"></rect>
             </clipPath>
+            <linearGradient :id="`price-area-grad-${itemId}`" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f5c518" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="#f5c518" stop-opacity="0" />
+            </linearGradient>
           </defs>
 
           <g class="axes-and-grid price-grid">
             <g v-for="tick in yPriceAxisTicks" :key="`y-price-tick-${tick.value}`">
               <line class="grid-line" :x1="padding.left" :y1="tick.y" :x2="width - padding.right" :y2="tick.y" />
-              <text :x="padding.left - 8" :y="tick.y" text-anchor="end" alignment-baseline="middle" class="axis-label">{{
+              <text :x="padding.left - 10" :y="tick.y" text-anchor="end" alignment-baseline="middle" class="axis-label">{{
                 formatPrice(tick.value) }}</text>
             </g>
             <g>
               <g v-for="(tick, index) in xAxisTicks" :key="`x-price-tick-${index}`">
-                <line class="grid-line" :x1="tick.x" :y1="padding.top" :x2="tick.x"
+                <line class="grid-line vertical" :x1="tick.x" :y1="padding.top" :x2="tick.x"
                   :y2="priceChartHeight - padding.bottom" />
+                <text :x="tick.x" :y="priceChartHeight - padding.bottom + 16" text-anchor="middle" class="axis-label">
+                  <tspan v-for="(line, lineIndex) in tick.label" :key="lineIndex" :x="tick.x" :dy="lineIndex === 0 ? 0 : '1.25em'">
+                    {{ line }}
+                  </tspan>
+                </text>
               </g>
             </g>
-            <line :x1="padding.left" :y1="padding.top" :x2="padding.left" :y2="priceChartHeight - padding.bottom"
-              stroke="#555" />
             <line :x1="padding.left" :y1="priceChartHeight - padding.bottom" :x2="width - padding.right"
-              :y2="priceChartHeight - padding.bottom" stroke="#555" />
+              :y2="priceChartHeight - padding.bottom" stroke="rgba(255,255,255,0.12)" />
           </g>
 
-          <g clip-path="url(#chart-area-clip-price)">
-             <g v-for="(qualityData, quality) in pathDataByQuality" :key="`path-group-${quality}`">
-              <path :d="qualityData.path" :stroke="qualityData.color" stroke-width="2" fill="none" />
+          <g :clip-path="`url(#chart-area-clip-price-${itemId})`">
+            <g v-for="(qualityData, quality) in pathDataByQuality" :key="`path-group-${quality}`">
+              <path v-if="qualityData.areaPath && !isArtifact" :d="qualityData.areaPath"
+                :fill="`url(#price-area-grad-${itemId})`" stroke="none" />
+              <path :d="qualityData.path" :stroke="qualityData.color" stroke-width="2" stroke-linejoin="round" fill="none" />
               <g v-if="aggregationIntervalMs === null">
-                  <circle v-for="(point, index) in qualityData.points" :key="`circle-${quality}-${index}`" 
-                    :cx="point.x" :cy="point.y" r="3"
-                    :fill="`${getArtifactQualityColor(point.original.additional?.qlt, 0.4)}`"
-                    :stroke="`${getArtifactQualityColor(point.original.additional?.qlt)}`"
-                    stroke-width="1.5" />
+                <circle v-for="(point, index) in qualityData.points" :key="`circle-${quality}-${index}`"
+                  :cx="point.x" :cy="point.y" r="3"
+                  :fill="`${getArtifactQualityColor(point.original.additional?.qlt, 0.35)}`"
+                  :stroke="`${getArtifactQualityColor(point.original.additional?.qlt)}`"
+                  stroke-width="1.5" />
               </g>
             </g>
           </g>
@@ -83,51 +133,7 @@
             <line v-if="tooltip.visible" class="tooltip-line" :x1="tooltip.svgX" :y1="padding.top" :x2="tooltip.svgX"
               :y2="priceChartHeight - padding.bottom" />
             <circle v-if="tooltip.visible" class="tooltip-circle" :cx="tooltip.svgX" :cy="tooltip.svgY" r="5"
-              :fill="tooltip.color || '#1a1a1a'" :stroke="tooltip.strokeColor || '#f2c200'" stroke-width="2" />
-          </g>
-        </svg>
-
-        <!-- Volume Chart -->
-        <svg :width="width" :height="volumeChartHeight" @wheel.prevent="onWheel" @mousedown.prevent="onMouseDown"
-          style="margin-top: -1px;">
-          <defs>
-            <clipPath id="chart-area-clip-volume">
-              <rect :x="padding.left" :y="padding.top" :width="chartAreaWidth" :height="volumeChartAreaHeight"></rect>
-            </clipPath>
-          </defs>
-
-          <g class="axes-and-grid volume-grid">
-            <g v-for="tick in yVolumeAxisTicks" :key="`y-volume-tick-${tick.value}`">
-              <line class="grid-line" :x1="padding.left" :y1="tick.y" :x2="width - padding.right" :y2="tick.y" />
-              <text :x="padding.left - 8" :y="tick.y" text-anchor="end" alignment-baseline="middle" class="axis-label">{{
-                formatAmount(tick.value) }}</text>
-            </g>
-            <g>
-              <g v-for="(tick, index) in xAxisTicks" :key="`x-volume-tick-${index}`">
-                <line class="grid-line" :x1="tick.x" :y1="padding.top" :x2="tick.x"
-                  :y2="volumeChartHeight - padding.bottom" />
-                <text :x="tick.x" :y="volumeChartHeight - padding.bottom + 15" text-anchor="middle" class="axis-label">
-                  <tspan v-for="(line, lineIndex) in tick.label" :key="lineIndex" :x="tick.x" :dy="lineIndex === 0 ? 0 : '1.2em'">
-                    {{ line }}
-                  </tspan>
-                </text>
-              </g>
-            </g>
-            <line :x1="padding.left" :y1="padding.top" :x2="padding.left" :y2="volumeChartHeight - padding.bottom"
-              stroke="#555" />
-            <line :x1="padding.left" :y1="volumeChartHeight - padding.bottom" :x2="width - padding.right"
-              :y2="volumeChartHeight - padding.bottom" stroke="#555" />
-          </g>
-
-          <g clip-path="url(#chart-area-clip-volume)">
-            <rect v-for="(bar, index) in volumeBars" :key="`bar-${index}`" 
-                  :x="bar.x" :y="bar.y" :width="bar.width" :height="bar.height" 
-                  class="volume-bar" @click="openTransactionModal(bar.original)" />
-          </g>
-
-          <g>
-            <line v-if="tooltip.visible" class="tooltip-line" :x1="tooltip.svgX" :y1="padding.top" :x2="tooltip.svgX"
-              :y2="volumeChartHeight - padding.bottom" />
+              :fill="tooltip.color || '#12151c'" :stroke="tooltip.strokeColor || '#f5c518'" stroke-width="2" />
           </g>
         </svg>
 
@@ -137,13 +143,13 @@
     <div class="chart-actions">
       <button @click="refreshHistory" class="action-button" :disabled="isLoading">Обновить</button>
       <button v-if="canLoadMore" @click="loadMoreHistory" class="action-button" :disabled="isLoading">
-        {{ isLoading ? 'Загрузка...' : 'Загрузить еще' }}
+        {{ isLoading ? 'Загрузка...' : 'Загрузить ещё' }}
       </button>
     </div>
-    <TransactionModal 
-      :visible="isModalVisible" 
-      :transactions="selectedTransactions" 
-      :title="modalTitle" 
+    <TransactionModal
+      :visible="isModalVisible"
+      :transactions="selectedTransactions"
+      :title="modalTitle"
       @close="closeModal" />
   </div>
 </template>
@@ -175,6 +181,10 @@ const props = defineProps<{
   isArtifact: boolean;
 }>();
 
+const emit = defineEmits<{
+  (e: 'historyUpdated', entries: PriceHistoryEntry[], meta: { canLoadMore: boolean; isLoading: boolean }): void;
+}>();
+
 const isLoading = ref(true);
 const error = ref<string | null>(null);
 const chartData = ref<PriceHistoryEntry[]>([]);
@@ -182,9 +192,9 @@ const chartWrapperRef = ref<HTMLDivElement | null>(null);
 const aggregationIntervalMs = ref<number | null>(null);
 
 const width = ref(500);
-const priceChartHeight = ref(250);
-const volumeChartHeight = ref(150);
-const padding = { top: 20, right: 20, bottom: 40, left: 60 };
+const priceChartHeight = ref(280);
+const padding = { top: 18, right: 18, bottom: 42, left: 60 };
+const pricePaddingBottom = computed(() => padding.bottom);
 
 const offset = ref(0);
 const totalHistoryCount = ref(0);
@@ -223,9 +233,55 @@ const aggregationButtons = [
   { label: '1н', value: 7 * 24 * 3600 * 1000 },
 ];
 
-const chartAreaWidth = computed(() => width.value - padding.left - padding.right);
-const priceChartAreaHeight = computed(() => priceChartHeight.value - padding.top - padding.bottom);
-const volumeChartAreaHeight = computed(() => volumeChartHeight.value - padding.top - padding.bottom);
+const chartAreaWidth = computed(() => Math.max(0, width.value - padding.left - padding.right));
+const priceChartAreaHeight = computed(() => Math.max(0, priceChartHeight.value - padding.top - padding.bottom));
+
+const hideOutliers = ref(true);
+
+const outlierBounds = computed(() => {
+  const prices = rawProcessedData.value
+    .map(p => p.price)
+    .filter(p => Number.isFinite(p) && p > 0)
+    .sort((a, b) => a - b);
+
+  if (prices.length < 8) return null;
+
+  const q = (p: number) => prices[Math.min(prices.length - 1, Math.floor(prices.length * p))];
+  const q1 = q(0.25);
+  const median = q(0.5);
+  const q3 = q(0.75);
+  const iqr = q3 - q1;
+
+  if (iqr > 0) {
+    // Tukey fence (2.0 * IQR): catches genuine spikes/dumps without removing normal swings
+    return {
+      low: Math.max(0, q1 - 2.0 * iqr),
+      high: q3 + 2.0 * iqr,
+    };
+  }
+  // If prices are extremely tight (IQR === 0), filter only wild outliers beyond 50%..180% of median
+  return {
+    low: median * 0.5,
+    high: median * 1.8,
+  };
+});
+
+const outlierCount = computed(() => {
+  if (!outlierBounds.value) return 0;
+  const { low, high } = outlierBounds.value;
+  return rawProcessedData.value.filter(p => p.price < low || p.price > high).length;
+});
+
+const priceStats = computed(() => {
+  const pts = processedData.value;
+  if (pts.length === 0) return null;
+  const prices = pts.map(p => p.price).filter(p => Number.isFinite(p));
+  if (prices.length === 0) return null;
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  const avg = prices.reduce((a, b) => a + b, 0) / prices.length;
+  return { min, avg, max, count: pts.length };
+});
 
 const isSettingsOpen = ref(false);
 const settingsPopoverRef = ref<HTMLDivElement | null>(null);
@@ -365,15 +421,40 @@ const handleClickOutside = (event: MouseEvent) => {
     }
 };
 
+let resizeObserver: ResizeObserver | null = null;
+
+function observeChartWrapper() {
+  if (resizeObserver) {
+    resizeObserver.disconnect();
+    resizeObserver = null;
+  }
+  if (chartWrapperRef.value && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => updateWidth());
+    resizeObserver.observe(chartWrapperRef.value);
+  }
+}
+
 onMounted(async () => {
   await loadInitialHistory();
   await nextTick();
   updateWidth();
+  observeChartWrapper();
   window.addEventListener('resize', updateWidth);
   document.addEventListener('click', handleClickOutside);
 });
 
+watch(chartWrapperRef, (el) => {
+  if (el) {
+    updateWidth();
+    observeChartWrapper();
+  }
+});
+
 onUnmounted(() => {
+  if (resizeObserver) {
+    resizeObserver.disconnect();
+    resizeObserver = null;
+  }
   window.removeEventListener('resize', updateWidth);
   window.removeEventListener('mousemove', onMouseMovePan);
   window.removeEventListener('mouseup', onMouseUp);
@@ -384,7 +465,9 @@ watch(() => props.itemId, loadInitialHistory);
 
 function getArtifactQualityColor(qlt: number | null | undefined, opacity = 1): string {
   const q = qlt ?? -1;
-  const color = artifactQualityMap[q]?.color || '#888888';
+  const color = props.isArtifact
+    ? (artifactQualityMap[q]?.color || '#94a3b8')
+    : '#f5c518';
   if (opacity === 1) return color;
   const hex = color.replace('#', '');
   const r = parseInt(hex.substring(0, 2), 16);
@@ -399,6 +482,12 @@ const filteredChartData = computed(() => {
     }
     return chartData.value.filter(d => activeQualityFilters.value.has(d.additional?.qlt ?? -1));
 });
+
+watch([filteredChartData, canLoadMore, isLoading], ([entries, more, loading]) => {
+  emit('historyUpdated', entries, { canLoadMore: more, isLoading: loading });
+}, { immediate: true });
+
+defineExpose({ loadMoreHistory });
 
 
 const aggregatedData = computed<AggregatedDataPoint[]>(() => {
@@ -441,7 +530,7 @@ const aggregatedData = computed<AggregatedDataPoint[]>(() => {
 });
 
 
-const processedData = computed(() => {
+const rawProcessedData = computed(() => {
   return aggregationIntervalMs.value
     ? aggregatedData.value
     : filteredChartData.value.map(d => ({
@@ -454,9 +543,18 @@ const processedData = computed(() => {
       }));
 });
 
+const processedData = computed(() => {
+  const data = rawProcessedData.value;
+  if (!hideOutliers.value || !outlierBounds.value) return data;
+  const { low, high } = outlierBounds.value;
+  const filtered = data.filter(p => p.price >= low && p.price <= high);
+  // Safety fallback: never wipe out the whole chart
+  return filtered.length >= 2 ? filtered : data;
+});
+
 const scales = computed(() => {
   const data = processedData.value;
-  if (data.length === 0) return { xScale: () => 0, yScalePrice: () => 0, yScaleVolume: () => 0 };
+  if (data.length === 0) return { xScale: () => 0, yScalePrice: () => 0 };
 
   const minD = viewDomain.minDate ?? fullDomain.value.min ?? 0;
   const maxD = viewDomain.maxDate ?? fullDomain.value.max ?? 1;
@@ -464,21 +562,28 @@ const scales = computed(() => {
   const xScale = (date: number) => padding.left + ((date - minD) / dateRange) * chartAreaWidth.value;
 
   const visiblePoints = data.filter(d => d.time >= minD && d.time <= maxD);
-  const prices = visiblePoints.map(d => d.price);
-  const amounts = visiblePoints.map(d => d.amount);
+  const prices = (visiblePoints.length > 0 ? visiblePoints : data).map(d => d.price);
 
-  const minPrice = Math.min(0, ...prices);
-  const maxPrice = Math.max(...prices);
+  const rawMin = Math.min(...prices);
+  const rawMax = Math.max(...prices);
+  const span = rawMax - rawMin;
+
+  let minPrice: number;
+  let maxPrice: number;
+  if (hideOutliers.value) {
+    // Tight auto-scale around real trading range with 12% padding instead of anchoring to 0
+    const pad = span > 0 ? span * 0.12 : Math.max(1, rawMax * 0.1);
+    minPrice = Math.max(0, rawMin - pad);
+    maxPrice = rawMax + pad;
+  } else {
+    minPrice = Math.min(0, rawMin);
+    maxPrice = rawMax;
+  }
   const priceRange = maxPrice - minPrice || 1;
 
-  const minVolume = 0;
-  const maxVolume = Math.max(...amounts);
-  const volumeRange = maxVolume - minVolume || 1;
+  const yScalePrice = (price: number) => priceChartHeight.value - pricePaddingBottom.value - ((price - minPrice) / priceRange) * priceChartAreaHeight.value;
 
-  const yScalePrice = (price: number) => priceChartHeight.value - padding.bottom - ((price - minPrice) / priceRange) * priceChartAreaHeight.value;
-  const yScaleVolume = (amount: number) => volumeChartHeight.value - padding.bottom - ((amount - minVolume) / volumeRange) * volumeChartAreaHeight.value;
-
-  return { xScale, yScalePrice, yScaleVolume, minPrice, maxPrice, minVolume, maxVolume };
+  return { xScale, yScalePrice, minPrice, maxPrice };
 });
 
 
@@ -489,17 +594,6 @@ const yPriceAxisTicks = computed(() => {
   for (let i = 0; i <= 4; i++) {
     const value = minPrice + (i / 4) * (maxPrice - minPrice);
     ticks.push({ value, y: yScalePrice(value) });
-  }
-  return ticks;
-});
-
-const yVolumeAxisTicks = computed(() => {
-  const { minVolume, maxVolume, yScaleVolume } = scales.value;
-  if (minVolume === undefined || maxVolume === undefined) return [];
-  const ticks = [];
-  for (let i = 0; i <= 3; i++) {
-    const value = minVolume + (i / 3) * (maxVolume - minVolume);
-    ticks.push({ value, y: yScaleVolume(value) });
   }
   return ticks;
 });
@@ -543,40 +637,37 @@ const dataByQuality = computed(() => {
 
 
 const pathDataByQuality = computed(() => {
-    const { xScale, yScalePrice } = scales.value;
-    const paths: Record<string, { path: string, color: string, points: any[] }> = {};
-    for (const quality in dataByQuality.value) {
-        const points = dataByQuality.value[quality].map(d => ({
-            x: xScale(d.time),
-            y: yScalePrice(d.price),
-            original: d
-        }));
-        if (points.length > 0) {
-            const path = points.map((p, i) => (i === 0 ? 'M' : 'L') + ` ${p.x},${p.y}`).join(' ');
-            paths[quality] = {
-                path: path,
-                color: getArtifactQualityColor(Number(quality)),
-                points: points
-            };
-        }
+  const { xScale, yScalePrice } = scales.value;
+  const baselineY = priceChartHeight.value - pricePaddingBottom.value;
+  const paths: Record<string, { path: string; areaPath: string; color: string; points: any[] }> = {};
+  for (const quality in dataByQuality.value) {
+    const points = dataByQuality.value[quality].map(d => ({
+      x: xScale(d.time),
+      y: yScalePrice(d.price),
+      original: d
+    }));
+    if (points.length > 0) {
+      const path = points.map((p, i) => (i === 0 ? 'M' : 'L') + ` ${p.x},${p.y}`).join(' ');
+      const first = points[0];
+      const last = points[points.length - 1];
+      const areaPath = points.length > 1
+        ? `${path} L ${last.x},${baselineY} L ${first.x},${baselineY} Z`
+        : '';
+      paths[quality] = {
+        path,
+        areaPath,
+        color: getArtifactQualityColor(Number(quality)),
+        points
+      };
     }
-    return paths;
+  }
+  return paths;
 });
 
 
-const volumeBars = computed(() => {
-  if (!aggregationIntervalMs.value) return [];
-  const { xScale, yScaleVolume } = scales.value;
-  const barWidth = chartAreaWidth.value / (aggregatedData.value.length || 1) * 0.8;
-  return aggregatedData.value.map(d => ({
-    x: xScale(d.time) - barWidth / 2,
-    y: yScaleVolume(d.amount),
-    width: barWidth,
-    height: volumeChartHeight.value - padding.bottom - yScaleVolume(d.amount),
-    original: d
-  }));
-});
-
+function formatFullPrice(value: number) {
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Math.round(value));
+}
 
 function formatPrice(value: number) {
   if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
@@ -759,10 +850,11 @@ const closeModal = () => {
 </script>
 <style scoped>
 .price-chart-container {
-  background-color: #252525;
-  padding: 20px;
-  border-radius: 8px;
-  border: 1px solid #333;
+  background-color: var(--bg-surface);
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
 }
 
 .chart-header {
@@ -770,22 +862,93 @@ const closeModal = () => {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 15px;
-  margin-bottom: 20px;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.header-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .header-main h3 {
   margin: 0;
-  color: #f2c200;
-  font-size: 1.2em;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.header-hint {
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 .header-controls {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 10px;
   flex-wrap: wrap;
   margin-left: auto;
+}
+
+.chart-stats-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+}
+
+.stat-label {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.stat-value {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-value.accent {
+  color: var(--accent);
+}
+
+.outlier-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.outlier-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(11, 13, 17, 0.28);
+  line-height: 1.45;
+}
+
+.stat-pill.muted-pill {
+  border-style: dashed;
+}
+
+.stat-pill.muted-pill .stat-value {
+  color: var(--text-secondary);
 }
 
 .settings-container {
@@ -793,62 +956,66 @@ const closeModal = () => {
 }
 
 .settings-button {
-  background: none;
-  border: 1px solid #555;
-  color: #ccc;
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
   cursor: pointer;
-  padding: 6px 10px;
-  border-radius: 5px;
-  font-size: 1.2em;
-  line-height: 1;
-  transition: all 0.2s ease;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-fast);
 }
 
 .settings-button:hover {
-  background-color: #4a4a4a;
-  border-color: #777;
-  color: #fff;
+  background-color: var(--bg-surface-3);
+  border-color: var(--border-default);
+  color: var(--text-primary);
 }
 
 .settings-popover {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 6px);
   right: 0;
-  margin-top: 5px;
-  background-color: #333;
-  border: 1px solid #555;
-  border-radius: 5px;
-  padding: 10px;
-  z-index: 10;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: 8px;
+  z-index: 15;
+  box-shadow: var(--shadow-md);
 }
 
 .clear-cache-button {
-  background-color: #a13a3a;
-  color: white;
-  border: 1px solid #c82333;
-  padding: 8px 12px;
-  border-radius: 4px;
+  background-color: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: 0.9em;
+  font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
-  transition: background-color 0.2s;
+  transition: all var(--transition-fast);
 }
 
 .clear-cache-button:hover {
-  background-color: #c82333;
+  background-color: var(--danger);
+  color: #fff;
 }
 
 .chart-loading,
 .chart-error,
 .chart-empty {
   text-align: center;
-  color: #aaa;
-  padding: 40px 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  padding: 44px 0;
 }
 
 .chart-error {
-  color: #ff6b6b;
+  color: var(--danger);
 }
 
 .chart-container-with-legend {
@@ -857,6 +1024,7 @@ const closeModal = () => {
 
 .chart-wrapper {
   position: relative;
+  user-select: none;
 }
 
 svg {
@@ -864,55 +1032,69 @@ svg {
 }
 
 .grid-line {
-  stroke: #444;
+  stroke: rgba(255, 255, 255, 0.06);
   stroke-width: 1;
+  stroke-dasharray: 3, 3;
+}
+
+.grid-line.vertical {
+  stroke: rgba(255, 255, 255, 0.035);
+  stroke-dasharray: none;
 }
 
 .axis-label {
-  font-size: 11px;
-  fill: #aaa;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  fill: #667085;
 }
 
 .tooltip-line {
-  stroke: #f2c200;
+  stroke: var(--accent);
   stroke-width: 1;
   stroke-dasharray: 4, 4;
+  opacity: 0.7;
 }
 
 .chart-actions {
   display: flex;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 15px;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .action-button {
-  padding: 8px 15px;
-  border: 1px solid #555;
-  background-color: #383838;
-  color: #ccc;
-  border-radius: 5px;
+  padding: 7px 14px;
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface-2);
+  color: var(--text-secondary);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all var(--transition-fast);
 }
 
 .action-button:hover:not(:disabled) {
-  background-color: #4a4a4a;
-  border-color: #777;
-  color: #fff;
+  background-color: var(--bg-surface-3);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
 }
 
 .action-button:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: not-allowed;
 }
+
 .volume-bar {
-  fill: #42a5f5;
-  opacity: 0.7;
-  transition: opacity 0.2s ease-in-out;
+  fill: var(--info);
+  opacity: 0.55;
+  transition: opacity var(--transition-fast);
   cursor: pointer;
 }
+
 .volume-bar:hover {
-  opacity: 1;
+  opacity: 0.95;
 }
 </style>

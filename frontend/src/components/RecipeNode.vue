@@ -3,19 +3,16 @@
     'is-owned': isVisuallyTreatedAsOwned
   }">
     <div class="node-main-line">
-      <label :for="`owned-checkbox-${itemId}-${depth}-${nodePath}`" class="custom-checkbox-label" @click.stop>
+      <label :for="`owned-checkbox-${itemId}-${depth}-${nodePath}`" class="custom-checkbox-label" @click.stop :title="localIsOwnedToggle ? 'Снять отметку' : 'Отметить как имеющийся'">
         <input type="checkbox" v-model="localIsOwnedToggle" :id="`owned-checkbox-${itemId}-${depth}-${nodePath}`"
           class="owned-checkbox-hidden" :aria-label="`Отметить ${nodeItemName} как имеющийся`"
           :disabled="isEssentialDueToCycle" />
         <span class="custom-checkbox-styled"></span>
       </label>
       <div class="node-info" @click.stop="toggleExpand" :class="{ 'clickable': isCraftable }">
-        <span class="bom-checkmark" v-if="!isVisuallyTreatedAsOwned" title="Учитывается в расчете">&#x2714;</span>
-        <span class="bom-checkmark-placeholder" v-else>&nbsp;</span>
-
         <span class="expand-toggle" v-if="isCraftable" role="button" :aria-expanded="isExpanded.toString()"
           :aria-label="isExpanded ? 'Свернуть рецепт' : 'Развернуть рецепт'">
-          {{ isExpanded ? '▼' : '▶' }}
+          <svg :class="['chevron-icon', { expanded: isExpanded }]" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </span>
         <span v-else class="expand-placeholder"></span>
 
@@ -23,10 +20,10 @@
           :aria-label="`Посмотреть детали для ${nodeItemName}`" tabindex="0" @keydown.enter.space="emitViewItem" />
         <span class="node-name" @click.stop="emitViewItem" role="link" tabindex="0" @keydown.enter.space="emitViewItem">
           <span :class="getItemColorClass(props.itemId)">{{ nodeItemName }}</span>
-          <span class="item-id-tag" @click.stop="copyId($event, props.itemId)">#{{ props.itemId }}</span>
-          <span v-if="isEssentialDueToCycle" class="essential-indicator" :title="essentialIndicatorTitle">* (ключевой)</span>
         </span>
-        <span class="node-quantity">× {{ targetAmountDisplay }}</span>
+        <span class="item-id-tag" @click.stop="copyId($event, props.itemId)">#{{ props.itemId }}</span>
+        <span v-if="isEssentialDueToCycle" class="essential-indicator" :title="essentialIndicatorTitle">ключевой</span>
+        <span class="node-quantity">×{{ targetAmountDisplay }}</span>
 
         <!-- Inline Recipe Tabs -->
         <div v-if="isCraftable && hasMultipleRecipes" class="recipe-tabs-inline">
@@ -34,33 +31,29 @@
             :class="['recipe-tab-button-inline', { active: selectedRecipeIndex === index }]"
             @click.stop="selectRecipe(index)" role="tab" :aria-selected="selectedRecipeIndex === index"
             :title="`Вариант ${index + 1}. Энергия: ${calculateTotalEnergyForRecipeOption(recipe)} для ${targetAmountDisplay}шт. Выход за цикл: ${getRecipeSingleCraftYield(recipe)}`">
-            (№{{ index + 1 }})
+            №{{ index + 1 }}
             <span v-if="isRecipeCyclic(recipe)" class="cycle-tab-indicator">(цикл!)</span>
           </button>
         </div>
 
         <span v-if="isCraftable && !isVisuallyTreatedAsOwned && nodeTotalYield !== targetAmountDisplay"
           class="node-produced-yield">
-          (произв.: {{ nodeTotalYield }})
+          выход: {{ nodeTotalYield }}
         </span>
         <span
           v-else-if="isCraftable && isVisuallyTreatedAsOwned && !isEssentialDueToCycle && nodeTotalYield !== targetAmountDisplay"
           class="node-produced-yield">
-          (потенц. произв.: {{ nodeTotalYield }})
+          потенц. выход: {{ nodeTotalYield }}
         </span>
 
-        <span class="node-energy">
-          <span v-if="localIsOwnedToggle && !isEssentialDueToCycle">(Имеется)</span>
-          <span v-else-if="localIsOwnedToggle && isEssentialDueToCycle">(Ключевой, имеется)</span>
-
-          <template
-            v-if="isCraftable && currentRecipeToDisplay && totalEnergyForNode > 0 && !isEssentialDueToCycle">
-            | <span v-if="isVisuallyTreatedAsOwned">(потенц. Э: <span class="energy-value">{{ totalEnergyForNode
-                }}</span>)</span>
-            <span v-else>(Всего Э: <span class="energy-value">{{ totalEnergyForNode }}</span>)</span>
-          </template>
+        <span class="node-meta-right">
+          <span v-if="localIsOwnedToggle && !isEssentialDueToCycle" class="owned-badge">Имеется</span>
+          <span v-else-if="localIsOwnedToggle && isEssentialDueToCycle" class="owned-badge key">Ключевой</span>
+          <span v-if="isCraftable && currentRecipeToDisplay && totalEnergyForNode > 0 && !isEssentialDueToCycle"
+            class="energy-badge">
+            {{ isVisuallyTreatedAsOwned ? 'потенц. ' : '' }}Э: {{ totalEnergyForNode }}
+          </span>
         </span>
-
       </div>
     </div>
 
@@ -331,204 +324,215 @@ const handleChildMaterialState = (childItemId: string, childIsOwned: boolean) =>
 };
 
 watch(() => props.expandCollapseTriggerKey, () => {
-  if (props.expandCollapseTriggerKey > 0) { // Check if it's a valid trigger (not initial 0)
+  if (props.expandCollapseTriggerKey > 0) {
     if (isCraftable.value) {
       isExpanded.value = props.expandAllSignal;
     }
   }
-});
+}, { immediate: true });
 
 </script>
 
 <style scoped>
-/* Scoped styles are inherited from global.css */
 .recipe-node.is-owned {
-  background-color: rgba(70, 70, 70, 0.2);
+  opacity: 0.5;
 }
 
 .recipe-node.is-owned .node-name span,
-/* Target inner span specifically for owned state color */
-.recipe-node.is-owned .node-quantity,
-.recipe-node.is-owned .node-energy:not(:empty) .energy-value {
-  text-decoration-color: #aaa !important;
-  color: #999 !important;
+.recipe-node.is-owned .node-quantity {
+  color: var(--text-muted) !important;
+  text-decoration: line-through;
+  text-decoration-color: var(--text-muted);
 }
-
-.recipe-node.is-owned .node-icon {
-  opacity: 0.6;
-}
-
-.bom-checkmark {
-  color: #66bb6a;
-  /* Green color for the checkmark */
-  font-weight: bold;
-  display: inline-block;
-  width: 1.1em;
-  text-align: center;
-  user-select: none;
-}
-
-.bom-checkmark-placeholder {
-  display: inline-block;
-  width: 1.1em;
-}
-
 
 .node-main-line {
   display: flex;
   align-items: center;
-  gap: 5px;
-  /* Gap between checkbox and node-info */
+  gap: 8px;
 }
 
 .node-info {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.9em;
-  padding: 4px 0;
+  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
   flex-grow: 1;
   flex-wrap: wrap;
-  /* Allow items to wrap if line is too long */
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .node-info.clickable {
   cursor: pointer;
 }
 
-.recipe-node:not(.is-owned) .node-info.clickable:hover,
-.recipe-node .node-info.clickable:hover {
-  background-color: rgba(255, 255, 255, 0.07);
+.recipe-node .node-info:hover {
+  background-color: var(--bg-surface-2);
+  border-color: var(--border-subtle);
 }
 
 .expand-toggle {
-  display: inline-block;
-  width: 16px;
-  text-align: center;
-  cursor: pointer;
-  color: #f2c200;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
   user-select: none;
+  flex-shrink: 0;
+}
+
+.chevron-icon {
+  transition: transform var(--transition-fast);
+}
+
+.chevron-icon.expanded {
+  transform: rotate(90deg);
 }
 
 .expand-placeholder {
   display: inline-block;
-  width: 16px;
+  width: 18px;
+  flex-shrink: 0;
 }
 
 .node-icon {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   object-fit: contain;
   vertical-align: middle;
-  border-radius: 3px;
+  border-radius: 4px;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .recipe-node:not(.is-owned) .node-icon:hover,
 .recipe-node:not(.is-owned) .node-icon:focus-visible {
-  outline: 1px solid #f2c200;
+  outline: 1px solid var(--accent-border);
 }
 
 .node-name {
   cursor: pointer;
+  font-weight: 500;
   text-decoration: underline;
   text-decoration-color: transparent;
-  transition: text-decoration-color 0.2s, color 0.2s;
+  transition: text-decoration-color var(--transition-fast), color var(--transition-fast);
 }
 
-.node-name>span {
-  /* Inner span that gets the rank color */
-  /* Base color is inherited or set by rank class */
-}
-
-.recipe-node:not(.is-owned) .node-name:hover>span,
-.recipe-node:not(.is-owned) .node-name:focus-visible>span {
-  color: #f2c200 !important;
-  /* Override rank color on hover */
-  text-decoration-color: #f2c200 !important;
+.recipe-node:not(.is-owned) .node-name:hover > span,
+.recipe-node:not(.is-owned) .node-name:focus-visible > span {
+  color: var(--accent) !important;
+  text-decoration-color: var(--accent) !important;
   outline: none;
 }
 
 .essential-indicator {
-  color: #ff8a80; /* A noticeable color for the indicator */
-  font-weight: bold;
-  margin-left: 4px;
-  font-style: italic;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--danger);
+  background-color: var(--danger-soft);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
   cursor: help;
 }
 
 .node-quantity {
-  color: #f2c200;
-  font-weight: bold;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .node-produced-yield {
-  font-size: 0.85em;
-  color: #b0b0b0;
-  margin-left: 4px;
+  font-size: 11.5px;
+  color: var(--text-muted);
   white-space: nowrap;
 }
 
-.node-energy {
-  color: #aaa;
-  font-size: 0.85em;
+.node-meta-right {
   margin-left: auto;
-  /* Push to the right if space allows */
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding-left: 8px;
-  /* Space from previous element (tabs or yield) */
-  white-space: nowrap;
-  align-self: center;
-  /* Vertically align with other items in node-info */
 }
 
-.node-energy .energy-prefix {
-  color: #ccc;
+.owned-badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background-color: var(--bg-surface-3);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.owned-badge.key {
+  color: var(--danger);
+  background-color: var(--danger-soft);
+}
+
+.energy-badge {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--text-secondary);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .recipe-tabs-inline {
-  display: flex;
-  gap: 5px;
-  margin-left: 8px;
-  /* Space after produced-yield */
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
   flex-shrink: 0;
-  /* Prevent tabs from shrinking too much if node-info wraps */
 }
 
 .recipe-tab-button-inline {
-  padding: 3px 6px;
-  font-size: 0.8em;
-  /* Adjusted for better fit */
-  background-color: #333;
-  color: #ccc;
-  border: 1px solid #444;
-  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 500;
+  background-color: var(--bg-surface-2);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: background-color 0.2s, color 0.2s;
+  transition: all var(--transition-fast);
   white-space: nowrap;
 }
 
 .recipe-tab-button-inline:hover {
-  background-color: #454545;
-  color: #fff;
+  background-color: var(--bg-surface-3);
+  color: var(--text-primary);
 }
 
 .recipe-tab-button-inline.active {
-  background-color: #f2c200;
-  color: #1a1a1a !important;
-  /* Ensure text is dark */
-  border-color: #f2c200;
-  font-weight: bold;
+  background-color: var(--accent);
+  color: #0b0d11 !important;
+  border-color: var(--accent);
+  font-weight: 600;
 }
 
 .cycle-tab-indicator {
-  color: #ff6b6b;
-  font-weight: bold;
-  margin-left: 4px;
+  color: var(--danger);
+  font-weight: 700;
+  margin-left: 3px;
 }
 
 .node-children {
-  margin-top: 5px;
-  padding-left: 20px;
-  border-left: 1px dashed #555;
+  margin-top: 2px;
+  margin-left: 18px;
+  padding-left: 14px;
+  border-left: 1px solid var(--border-default);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 </style>

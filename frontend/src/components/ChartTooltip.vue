@@ -61,35 +61,37 @@ function formatAmount(value: number) {
 .chart-tooltip {
   position: fixed;
   pointer-events: none;
-  /* Allows mouse events to pass through to the chart */
-  background-color: #252525;
-  border: 1px solid #f2c200;
-  border-radius: 6px;
-  padding: 10px 15px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  background-color: rgba(24, 28, 38, 0.96);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  box-shadow: var(--shadow-md);
   z-index: 100;
-  transform: translate(15px, 15px);
-  /* Position it away from the cursor */
-  transition: opacity 0.1s ease;
+  transform: translate(14px, 14px);
+  transition: opacity var(--transition-fast);
   white-space: nowrap;
 }
 
 .tooltip-content p {
   margin: 0;
-  padding: 3px 0;
-  font-size: 13px;
-  color: #e0e0e0;
+  padding: 2px 0;
+  font-size: 12px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .tooltip-content p strong {
-  color: #ccc;
+  color: var(--text-secondary);
+  font-weight: 500;
 }
 
 .tooltip-date {
-  font-size: 12px !important;
-  color: #aaa !important;
-  margin-top: 5px;
-  border-top: 1px solid #444;
-  padding-top: 5px;
+  font-size: 11px !important;
+  font-family: var(--font-mono);
+  color: var(--text-muted) !important;
+  margin-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 6px;
 }
 </style>

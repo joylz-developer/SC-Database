@@ -1,37 +1,46 @@
 <template>
-    <div v-if="recipe" class="recipe-instance">
-      <div class="recipe-controls">
-        <p class="recipe-meta">
-            <img :src="getItemIcon(rootItemId)" :alt="rootItemName" class="recipe-header-icon" />
-            <strong :class="getItemColorClassById(rootItemId)">{{ rootItemName }}</strong>
-            <span v-if="viewMode === 'recipeOnly'">(Будет произведено: {{ totalYield }})</span>
-            <span v-else-if="viewMode === 'full' && recipe.resultAmount > 1">→ x{{ recipe.resultAmount }} за крафт</span>
-            
-            <span v-if="viewMode === 'recipeOnly'">| Всего Э: {{ totalEnergy }}</span>
-            <span v-else>| Энергия: {{ recipe.energy }}</span>
-        </p>
-        <div class="recipe-actions">
-          <button @click="expandAllNodes" class="expand-all-nodes-button">Развернуть всё</button>
-          <button @click="collapseAllNodes" class="collapse-all-nodes-button">Свернуть всё</button>
-          <button v-if="viewMode === 'full'" @click="emitNavigateToRecipeView"
-            class="view-recipe-separately-button">
-            Посмотреть рецепт отдельно
-          </button>
+  <div v-if="recipe" class="recipe-instance">
+    <div class="recipe-controls">
+      <div class="recipe-meta">
+        <div class="recipe-icon-box">
+          <img :src="getItemIcon(rootItemId)" :alt="rootItemName" class="recipe-header-icon" />
         </div>
+        <strong class="recipe-title" :class="getItemColorClassById(rootItemId)">{{ rootItemName }}</strong>
+        <span class="meta-chip" v-if="viewMode === 'recipeOnly'">
+          Выход: <b>{{ totalYield }} шт.</b>
+        </span>
+        <span class="meta-chip" v-else-if="viewMode === 'full' && recipe.resultAmount > 1">
+          За крафт: <b>×{{ recipe.resultAmount }}</b>
+        </span>
+        <span class="meta-chip energy" v-if="viewMode === 'recipeOnly'">
+          Энергия: <b>{{ formatNumber(totalEnergy) }}</b>
+        </span>
+        <span class="meta-chip energy" v-else>
+          Энергия: <b>{{ formatNumber(recipe.energy) }}</b>
+        </span>
       </div>
-      <div class="ingredients-tree">
-        <RecipeNode v-for="(ingredient, index) in recipe.ingredients"
-          :key="`${rootItemId}-ing-${ingredient.item}-${index}`"
-          :node-path="`${rootItemId}/${ingredient.item}_${index}`" :item-id="ingredient.item"
-          :base-amount-per-craft="ingredient.amount" :parent-craft-output="recipe.resultAmount"
-          :target-amount="calculateChildTargetAmount(ingredient.amount)" :items-by-id-map="itemsByIdMap"
-          :all-recipes="allRecipes" :depth="0" :item-icon-base-url="GITHUB_BASE_URL"
-          :processing-stack="new Set([rootItemId])" :owned-items-set-from-parent="ownedItemsSet"
-          :ancestor-is-owned="false" :ultimate-root-item-id="rootItemId" :expand-all-signal="expandAllSignal"
-          :expand-collapse-trigger-key="expandCollapseTriggerKey" @view-item="handleViewItem"
-          @recipe-selection-changed="handleRecipeSelection" @material-state-changed="handleMaterialState" />
+      <div class="recipe-actions">
+        <button @click="expandAllNodes" class="tree-action-btn">Развернуть всё</button>
+        <button @click="collapseAllNodes" class="tree-action-btn">Свернуть всё</button>
+        <button v-if="viewMode === 'full'" @click="emitNavigateToRecipeView"
+          class="view-recipe-separately-button">
+          Калькулятор крафта →
+        </button>
       </div>
     </div>
+    <div class="ingredients-tree">
+      <RecipeNode v-for="(ingredient, index) in recipe.ingredients"
+        :key="`${rootItemId}-ing-${ingredient.item}-${index}`"
+        :node-path="`${rootItemId}/${ingredient.item}_${index}`" :item-id="ingredient.item"
+        :base-amount-per-craft="ingredient.amount" :parent-craft-output="recipe.resultAmount"
+        :target-amount="calculateChildTargetAmount(ingredient.amount)" :items-by-id-map="itemsByIdMap"
+        :all-recipes="allRecipes" :depth="0" :item-icon-base-url="GITHUB_BASE_URL"
+        :processing-stack="new Set([rootItemId])" :owned-items-set-from-parent="ownedItemsSet"
+        :ancestor-is-owned="false" :ultimate-root-item-id="rootItemId" :expand-all-signal="expandAllSignal"
+        :expand-collapse-trigger-key="expandCollapseTriggerKey" @view-item="handleViewItem"
+        @recipe-selection-changed="handleRecipeSelection" @material-state-changed="handleMaterialState" />
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -92,6 +101,7 @@ const calculateChildTargetAmount = (ingredientBaseAmount: number): number => {
     return craftsNeededForParent * ingredientBaseAmount;
 };
 
+const formatNumber = (val: number): string => new Intl.NumberFormat('ru-RU').format(val);
 const getItemIcon = (itemId: string): string => props.itemsByIdMap[itemId]?.icon ? GITHUB_BASE_URL + props.itemsByIdMap[itemId].icon : '/vite.svg';
 const getItemColorClassById = (itemId: string): string => {
   const item = props.itemsByIdMap[itemId];
@@ -102,80 +112,126 @@ const getItemColorClassById = (itemId: string): string => {
 
 <style scoped>
 .recipe-instance {
-  margin-bottom: 20px;
-  border: 1px solid #3a3a3a;
-  padding: 15px;
-  border-radius: 6px;
-  background-color: #2c2c2c;
+  border: 1px solid var(--border-subtle);
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .recipe-controls {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
 }
 
 .recipe-meta {
-  font-size: 1em;
-  color: #ccc;
-  margin-bottom: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-grow: 1;
+  gap: 10px;
   flex-wrap: wrap;
+  font-size: 14px;
+}
+
+.recipe-icon-box {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-default);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .recipe-header-icon {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   object-fit: contain;
+}
+
+.recipe-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.meta-chip b {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.meta-chip.energy b {
+  color: var(--accent);
 }
 
 .recipe-actions {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   margin-left: auto;
+  flex-wrap: wrap;
 }
 
-.expand-all-nodes-button,
-.collapse-all-nodes-button,
-.view-recipe-separately-button {
+.tree-action-btn {
   padding: 6px 12px;
-  font-size: 0.9em;
-  color: #fff;
-  border: none;
-  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  background-color: var(--bg-surface-2);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: background-color 0.2s;
+  transition: all var(--transition-fast);
   white-space: nowrap;
 }
 
-.expand-all-nodes-button {
-  background-color: #28a745;
-}
-.expand-all-nodes-button:hover {
-  background-color: #218838;
-}
-
-.collapse-all-nodes-button {
-  background-color: #dc3545;
-}
-.collapse-all-nodes-button:hover {
-  background-color: #c82333;
+.tree-action-btn:hover {
+  background-color: var(--bg-surface-3);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
 }
 
 .view-recipe-separately-button {
-  background-color: #007bff;
+  padding: 6px 13px;
+  font-size: 12px;
+  font-weight: 600;
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
 }
+
 .view-recipe-separately-button:hover {
-  background-color: #0056b3;
+  background-color: var(--accent);
+  color: #0b0d11;
 }
 
 .ingredients-tree {
-  margin-left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 </style>

@@ -3,7 +3,7 @@
     <button id="backButton" @click="goBack" class="back-button" aria-label="Назад">← Назад</button>
     <LoadingSpinner v-if="isLoadingDetails && !itemDetails" :message="loadingMessage" />
     <div v-else-if="error" class="error-message">{{ error }}</div>
-    <div v-else-if="itemDetails">
+    <div v-else-if="itemDetails" class="details-content">
       <div class="details-header">
         <img :src="iconUrl" :alt="itemName" />
         <h2 :class="getItemColorClassById(currentItemId)">
@@ -146,15 +146,26 @@
         </div>
       </div>
 
-      <div v-if="viewMode === 'full' && currentItemId">
-        <hr class="details-separator" />
-        <PriceChart :item-id="currentItemId" region="ru" :category="itemCategory" :is-artifact="isArtifact" />
+      <div v-if="viewMode === 'full' && currentItemId" class="analytics-stack">
+        <PriceChart ref="priceChartRef" :item-id="currentItemId" region="ru" :category="itemCategory" :is-artifact="isArtifact"
+          @history-updated="handleHistoryUpdated" />
+        <SalesHeatmap
+          :entries="salesHistoryEntries"
+          :can-load-more="salesHistoryMeta.canLoadMore"
+          :is-loading="salesHistoryMeta.isLoading"
+          @load-more="priceChartRef?.loadMoreHistory()"
+        />
+        <LotSizeRating
+          :entries="salesHistoryEntries"
+          :can-load-more="salesHistoryMeta.canLoadMore"
+          :is-loading="salesHistoryMeta.isLoading"
+          @load-more="priceChartRef?.loadMoreHistory()"
+        />
       </div>
 
       <div class="recipes-and-usage-section">
-        <div v-if="recipesProducingCurrentItem.length > 0">
-          <hr v-if="viewMode === 'full'" class="details-separator" />
-          <h3>{{ recipesProducingCurrentItem.length > 1 ? 'Рецепты создания:' : 'Рецепт создания:' }}</h3>
+        <div v-if="recipesProducingCurrentItem.length > 0" class="recipe-section-block">
+          <h3>{{ recipesProducingCurrentItem.length > 1 ? 'Рецепты создания' : 'Рецепт создания' }}</h3>
           <div v-if="recipesProducingCurrentItem.length > 1" class="recipe-variant-tabs">
             <button v-for="(recipe, index) in recipesProducingCurrentItem" :key="`tab-${index}`"
               @click="selectedRecipeTabIndex = index"
@@ -212,6 +223,8 @@ import { fetchItemDetails, fetchAuctionLots, GITHUB_BASE_URL } from '../services
 import type { FullItemData, ItemSummary, Recipe, ItemsByIdMap, ViewMode, BillOfMaterialsResult, Perk, AuctionLot, AuctionDataRow, MaterialsMarketData, MarketItem, InfoElement, AuctionLotGroup } from '../types/stalcraft';
 import LoadingSpinner from './LoadingSpinner.vue';
 import PriceChart from './PriceChart.vue';
+import SalesHeatmap from './SalesHeatmap.vue';
+import LotSizeRating from './LotSizeRating.vue';
 import RecipeTree from './RecipeTree.vue';
 import BillOfMaterials from './BillOfMaterials.vue';
 
@@ -252,6 +265,18 @@ const sortKey = ref<string | null>('pricePerUnit');
 const sortDirection = ref<'asc' | 'desc'>('asc');
 const updatingPrices = ref(new Set<string>());
 const expandedGroupIds = ref(new Set<string>());
+const salesHistoryEntries = ref<import('../types/stalcraft').PriceHistoryEntry[]>([]);
+const salesHistoryMeta = reactive({ canLoadMore: false, isLoading: false });
+const priceChartRef = ref<{ loadMoreHistory: () => void } | null>(null);
+
+const handleHistoryUpdated = (
+  entries: import('../types/stalcraft').PriceHistoryEntry[],
+  meta: { canLoadMore: boolean; isLoading: boolean }
+) => {
+  salesHistoryEntries.value = entries;
+  salesHistoryMeta.canLoadMore = meta.canLoadMore;
+  salesHistoryMeta.isLoading = meta.isLoading;
+};
 
 const currentItemId = computed(() => props.itemPath?.split('/').pop()?.replace('.json', '') || '');
 const itemCategory = computed(() => {
@@ -563,40 +588,57 @@ const stopTimer = () => {
   }
 };
 
-const loadDetailsAndAuction = async (path: string) => {
+let loadRequestId = 0;
+
+const loadDetailsAndAuction = (path: string) => {
+  const currentRequestId = ++loadRequestId;
   isLoadingDetails.value = true;
   isAuctionLoading.value = true;
+  itemDetails.value = null;
+  auctionLots.value = [];
   const itemId = extractIdFromPath(path);
 
   loadingMessage.value = `Загрузка: ${props.itemsByIdMap[itemId]?.name?.lines?.ru || itemId}...`;
   error.value = null;
 
-  try {
-    const detailsPromise = fetchItemDetails(path);
-    const auctionPromise = fetchAuctionLots(itemId);
+  fetchItemDetails(path)
+    .then(fetchedDetails => {
+      if (currentRequestId !== loadRequestId) return;
+      itemDetails.value = fetchedDetails;
+    })
+    .catch(err => {
+      if (currentRequestId !== loadRequestId) return;
+      console.error(`Ошибка загрузки деталей для (${path}):`, err);
+      error.value = 'Не удалось загрузить данные предмета.';
+      itemDetails.value = null;
+    })
+    .finally(() => {
+      if (currentRequestId !== loadRequestId) return;
+      isLoadingDetails.value = false;
+    });
 
-    const [fetchedDetails, fetchedLots] = await Promise.all([detailsPromise, auctionPromise]);
+  fetchAuctionLots(itemId)
+    .then(fetchedLots => {
+      if (currentRequestId !== loadRequestId) return;
+      auctionLots.value = fetchedLots.map((lot, index) => ({
+        ...lot,
+        remainingTime: formatRemainingTime(lot.endTime),
+        position: index + 1
+      }));
 
-    itemDetails.value = fetchedDetails;
-    auctionLots.value = fetchedLots.map((lot, index) => ({
-      ...lot,
-      remainingTime: formatRemainingTime(lot.endTime),
-      position: index + 1
-    }));
-
-    if (auctionLots.value.length > 0) {
-      startTimer();
-    }
-
-  } catch (err) {
-    console.error(`Ошибка загрузки деталей и аукциона для (${path}):`, err);
-    error.value = 'Не удалось загрузить данные предмета или аукциона.';
-    itemDetails.value = null;
-    auctionLots.value = [];
-  } finally {
-    isLoadingDetails.value = false;
-    isAuctionLoading.value = false;
-  }
+      if (auctionLots.value.length > 0) {
+        startTimer();
+      }
+    })
+    .catch(err => {
+      if (currentRequestId !== loadRequestId) return;
+      console.error(`Ошибка загрузки аукциона для (${itemId}):`, err);
+      auctionLots.value = [];
+    })
+    .finally(() => {
+      if (currentRequestId !== loadRequestId) return;
+      isAuctionLoading.value = false;
+    });
 };
 
 watch(() => props.itemPath, (newItemPath, oldItemPath) => {
@@ -751,7 +793,13 @@ function generateBillOfMaterials(
     }
 
     const recipeSelectionKey = currentPath;
-    const selectedRecipeIndex = pathBasedRecipeSelections.get(recipeSelectionKey) ?? 0;
+    let selectedRecipeIndex = pathBasedRecipeSelections.get(recipeSelectionKey);
+    if (selectedRecipeIndex === undefined) {
+      const firstNonCyclicIndex = availableRecipes.findIndex(
+        r => !r.ingredients.some(ing => processingStack.has(ing.item))
+      );
+      selectedRecipeIndex = firstNonCyclicIndex >= 0 ? firstNonCyclicIndex : 0;
+    }
     const chosenRecipe = availableRecipes[selectedRecipeIndex] || availableRecipes[0];
 
     if (!chosenRecipe) {
@@ -881,7 +929,7 @@ const handleMarketItemUpdate = (itemId: string, data: Partial<MarketItem>) => {
 const handleAutoPriceRequest = async (itemId: string, desiredQuantity: number) => {
   updatingPrices.value.add(itemId);
   try {
-    const lots = await fetchAuctionLots(itemId);
+    const lots = await fetchAuctionLots(itemId, true);
     const buyoutLots = lots
       .filter(lot => lot.buyoutPrice != null && lot.buyoutPrice > 0 && lot.amount > 0)
       .map(lot => ({ ...lot, pricePerUnit: lot.buyoutPrice! / lot.amount }))
@@ -956,17 +1004,5 @@ const formatInfoBlockValue = (element: InfoElement) => {
 </script>
 
 <style>
-/* Scoped styles are in global.css */
-.item-category-info {
-  font-size: 1em;
-  color: #ccc;
-}
-
-.item-category-info p {
-  margin: 4px 0;
-}
-
-.item-category-info strong {
-  color: #e0e0e0;
-}
+/* Styles are defined in src/assets/styles/global.css */
 </style>

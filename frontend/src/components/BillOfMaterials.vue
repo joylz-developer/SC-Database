@@ -5,147 +5,217 @@
       <p class="loading-text">Подведение итогов...</p>
     </div>
     <template v-if="bomResult">
-      <h4>Итоги для этого варианта рецепта:</h4>
-      <div class="bill-of-materials-layout">
-        <div class="bom-main-column">
-          <div class="materials-column">
-            <h5>Необходимые ресурсы:</h5>
-            <ul v-if="sortedRawMaterials.length > 0" class="summary-list">
-              <li v-for="([id, data]) in sortedRawMaterials" :key="`raw-${id}`" class="summary-list-item">
-                <div class="item-info clickable" @click="viewItemDetails(data.summary)" role="button" tabindex="0" @keydown.enter.space="viewItemDetails(data.summary)">
-                  <label :for="`bom-owned-checkbox-raw-${id}`" class="custom-checkbox-label" @click.stop>
+      <div class="bom-section-header">
+        <h4>Сводка материалов и стоимости</h4>
+        <span class="bom-count-pill" v-if="sortedRawMaterials.length > 0">
+          Ресурсов: {{ sortedRawMaterials.length }}
+        </span>
+      </div>
+
+      <div class="bom-grid">
+        <!-- Left column: Required & Owned materials tables -->
+        <div class="bom-left">
+          <div class="bom-card">
+            <div class="bom-card-header">
+              <h5>Необходимые ресурсы</h5>
+            </div>
+
+            <div v-if="sortedRawMaterials.length > 0" class="bom-table-wrap">
+              <div class="bom-table-head">
+                <span>Ресурс</span>
+                <span class="col-right">Кол-во</span>
+                <span class="col-center" title="Подтянуть цену с аукциона">Аук</span>
+                <span class="col-center">Источник</span>
+                <span class="col-right">Цена / шт.</span>
+                <span class="col-right">Сумма</span>
+              </div>
+              <div v-for="([id, data]) in sortedRawMaterials" :key="`raw-${id}`"
+                :class="['bom-row', { 'is-owned': ownedItemsSet.has(id) }]">
+                <div class="bom-item-cell clickable" @click="viewItemDetails(data.summary)" role="button" tabindex="0" @keydown.enter.space="viewItemDetails(data.summary)">
+                  <label :for="`bom-owned-checkbox-raw-${id}`" class="custom-checkbox-label" @click.stop title="Отметить как имеющийся">
                     <input type="checkbox" :checked="ownedItemsSet.has(id)"
                       @change="handleBomItemOwnedToggle(id, ($event.target as HTMLInputElement).checked)"
                       :id="`bom-owned-checkbox-raw-${id}`" class="owned-checkbox-hidden" />
                     <span class="custom-checkbox-styled"></span>
                   </label>
-                  <img :src="getItemIcon(data.summary)" :alt="data.summary?.name.lines.ru || id" class="summary-icon" />
-                  <span class="item-name" :class="getItemColorClass(data.summary)">{{ data.summary?.name.lines.ru || id }}</span>
+                  <img :src="getItemIcon(data.summary)" :alt="data.summary?.name.lines.ru || id" class="bom-icon" />
+                  <span class="bom-item-name" :class="getItemColorClass(data.summary)">{{ data.summary?.name.lines.ru || id }}</span>
                 </div>
-                <div class="item-data">
-                  <span>x{{ data.amount }}</span>
-                  <div class="price-controls">
-                    <button @click="handleAutoPriceRequest(id, data.amount)" 
-                            :disabled="updatingPrices.has(id)"
-                            class="control-button auto-price-button"
-                            title="Рассчитать среднюю цену за необходимое количество">
-                      <span v-if="updatingPrices.has(id)" class="spinner-small"></span>
-                      <svg v-else xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="auction-icon">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v17.25m0 0c-1.472 0-2.882.265-4.185.75M12 20.25c1.472 0 2.882.265-4.185.75M18.75 4.97A48.416 48.416 0 0 0 12 4.5c-2.291 0-4.545.16-6.75.47m13.5 0c1.01.143 2.01.317 3 .52m-3-.52v16.5m-13.5-16.5v16.5m13.5 0a48.417 48.417 0 0 1-13.5 0" />
-                      </svg>
-                    </button>
-                    <button @click="toggleUseMyPrice(id)" class="price-source-button" :class="{
-                      'manual': materialsMarketData[id]?.useMyPrice,
-                      'auction': !materialsMarketData[id]?.useMyPrice
-                    }"
-                      :title="materialsMarketData[id]?.useMyPrice ? 'Использовать цену с аукциона' : 'Использовать свою цену'">
-                      {{ materialsMarketData[id]?.useMyPrice ? 'МОЯ' : 'АУК' }}
-                    </button>
-                    <input :id="`my-price-input-${id}`" type="number" :value="getEffectivePrice(id)"
-                      @change="updateMyPrice(id, $event)" class="price-input" placeholder="—" />
-                  </div>
-                  <span class="cost-cell total-cost-cell">{{ formatPrice(getEffectivePrice(id) * data.amount) }}</span>
+                <span class="bom-qty col-right">×{{ data.amount }}</span>
+                <div class="col-center bom-auc-actions">
+                  <button @click="handleAutoPriceRequest(id, data.amount)"
+                    :disabled="updatingPrices.has(id)"
+                    class="bom-fetch-btn"
+                    title="Обновить среднюю цену с аукциона за нужное количество">
+                    <span v-if="updatingPrices.has(id)" class="spinner-small"></span>
+                    <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+                      <path d="M21 3v5h-5"/>
+                    </svg>
+                  </button>
+                  <button @click="openQuickAuction(id, data.summary, data.amount)"
+                    class="bom-fetch-btn preview"
+                    title="Быстрый просмотр лотов аукциона">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  </button>
                 </div>
-              </li>
-            </ul>
-            <p v-else>Все ресурсы отмечены как имеющиеся или не требуются.</p>
+                <div class="col-center">
+                  <button @click="toggleUseMyPrice(id)" class="price-source-button" :class="{
+                    'manual': materialsMarketData[id]?.useMyPrice,
+                    'auction': !materialsMarketData[id]?.useMyPrice
+                  }"
+                    :title="materialsMarketData[id]?.useMyPrice ? 'Переключить на цену с аукциона' : 'Переключить на свою цену'">
+                    {{ materialsMarketData[id]?.useMyPrice ? 'МОЯ' : 'АУК' }}
+                  </button>
+                </div>
+                <div class="col-right">
+                  <input :id="`my-price-input-${id}`" type="number" :value="getEffectivePrice(id)"
+                    @change="updateMyPrice(id, $event)" class="bom-price-input" placeholder="—" />
+                </div>
+                <span class="bom-sum col-right">{{ formatPrice(getEffectivePrice(id) !== null ? (getEffectivePrice(id) as number) * data.amount : null) }}</span>
+              </div>
+            </div>
+            <p v-else class="bom-empty-note">Все ресурсы отмечены как имеющиеся или не требуются.</p>
           </div>
-          
-          <div class="owned-materials-column">
-            <h5>Обязательные материалы</h5>
-            <ul v-if="sortedOwnedMaterials.length > 0" class="summary-list">
-              <li v-for="([id, data]) in sortedOwnedMaterials" :key="`owned-${id}`" class="summary-list-item">
-                <div class="item-info clickable" @click="viewItemDetails(data.summary)" role="button" tabindex="0" @keydown.enter.space="viewItemDetails(data.summary)">
+
+          <div v-if="sortedOwnedMaterials.length > 0" class="bom-card">
+            <div class="bom-card-header">
+              <h5>Уже имеется / пропущено</h5>
+              <span class="bom-count-pill">{{ sortedOwnedMaterials.length }}</span>
+            </div>
+            <div class="bom-table-wrap">
+              <div class="bom-table-head">
+                <span>Ресурс</span>
+                <span class="col-right">Кол-во</span>
+                <span class="col-center">Аук</span>
+                <span class="col-center">Источник</span>
+                <span class="col-right">Цена / шт.</span>
+                <span class="col-right">Сумма</span>
+              </div>
+              <div v-for="([id, data]) in sortedOwnedMaterials" :key="`owned-${id}`" class="bom-row">
+                <div class="bom-item-cell clickable" @click="viewItemDetails(data.summary)" role="button" tabindex="0" @keydown.enter.space="viewItemDetails(data.summary)">
                   <label :for="`bom-owned-checkbox-skipped-${id}`" class="custom-checkbox-label" @click.stop>
                     <input type="checkbox" :checked="ownedItemsSet.has(id)"
                       @change="handleBomItemOwnedToggle(id, ($event.target as HTMLInputElement).checked)"
                       :id="`bom-owned-checkbox-skipped-${id}`" class="owned-checkbox-hidden" />
                     <span class="custom-checkbox-styled"></span>
                   </label>
-                  <img :src="getItemIcon(data.summary)" :alt="data.summary?.name.lines.ru || id" class="summary-icon" />
-                  <span class="item-name" :class="getItemColorClass(data.summary)">{{ data.summary?.name.lines.ru || id }}</span>
+                  <img :src="getItemIcon(data.summary)" :alt="data.summary?.name.lines.ru || id" class="bom-icon" />
+                  <span class="bom-item-name" :class="getItemColorClass(data.summary)">{{ data.summary?.name.lines.ru || id }}</span>
                 </div>
-                <div class="item-data">
-                  <span>x{{ data.amount }}</span>
-                   <div class="price-controls">
-                     <button @click="handleAutoPriceRequest(id, data.amount)" 
-                            :disabled="updatingPrices.has(id)"
-                            class="control-button auto-price-button"
-                            title="Рассчитать среднюю цену за необходимое количество">
-                      <span v-if="updatingPrices.has(id)" class="spinner-small"></span>
-                      <svg v-else xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="auction-icon">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v17.25m0 0c-1.472 0-2.882.265-4.185.75M12 20.25c1.472 0 2.882.265-4.185.75M18.75 4.97A48.416 48.416 0 0 0 12 4.5c-2.291 0-4.545.16-6.75.47m13.5 0c1.01.143 2.01.317 3 .52m-3-.52v16.5m-13.5-16.5v16.5m13.5 0a48.417 48.417 0 0 1-13.5 0" />
-                      </svg>
-                    </button>
-                    <button @click="toggleUseMyPrice(id)" class="price-source-button" :class="{
-                      'manual': materialsMarketData[id]?.useMyPrice,
-                      'auction': !materialsMarketData[id]?.useMyPrice
-                    }"
-                      :title="materialsMarketData[id]?.useMyPrice ? 'Использовать цену с аукциона' : 'Использовать свою цену'">
-                      {{ materialsMarketData[id]?.useMyPrice ? 'МОЯ' : 'АУК' }}
-                    </button>
-                    <input :id="`my-price-input-owned-${id}`" type="number" :value="getEffectivePrice(id)"
-                      @change="updateMyPrice(id, $event)" class="price-input" placeholder="—" />
-                  </div>
-                  <span class="cost-cell total-cost-cell">{{ formatPrice(getEffectivePrice(id) * data.amount) }}</span>
+                <span class="bom-qty col-right">×{{ data.amount }}</span>
+                <div class="col-center bom-auc-actions">
+                  <button @click="handleAutoPriceRequest(id, data.amount)"
+                    :disabled="updatingPrices.has(id)"
+                    class="bom-fetch-btn"
+                    title="Обновить среднюю цену с аукциона за нужное количество">
+                    <span v-if="updatingPrices.has(id)" class="spinner-small"></span>
+                    <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+                      <path d="M21 3v5h-5"/>
+                    </svg>
+                  </button>
+                  <button @click="openQuickAuction(id, data.summary, data.amount)"
+                    class="bom-fetch-btn preview"
+                    title="Быстрый просмотр лотов аукциона">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  </button>
                 </div>
-              </li>
-            </ul>
-            <p v-else>Нет материалов, учтенных как имеющиеся.</p>
+                <div class="col-center">
+                  <button @click="toggleUseMyPrice(id)" class="price-source-button" :class="{
+                    'manual': materialsMarketData[id]?.useMyPrice,
+                    'auction': !materialsMarketData[id]?.useMyPrice
+                  }"
+                    :title="materialsMarketData[id]?.useMyPrice ? 'Переключить на цену с аукциона' : 'Переключить на свою цену'">
+                    {{ materialsMarketData[id]?.useMyPrice ? 'МОЯ' : 'АУК' }}
+                  </button>
+                </div>
+                <div class="col-right">
+                  <input :id="`my-price-input-owned-${id}`" type="number" :value="getEffectivePrice(id)"
+                    @change="updateMyPrice(id, $event)" class="bom-price-input" placeholder="—" />
+                </div>
+                <span class="bom-sum col-right">{{ formatPrice(getEffectivePrice(id) !== null ? (getEffectivePrice(id) as number) * data.amount : null) }}</span>
+              </div>
+            </div>
           </div>
+        </div>
 
-          <div class="cost-and-energy-column">
-            <h5>Полная стоимость крафта</h5>
-            <div class="energy-cost-input-group">
-              <label for="energy-price-input">Цена за 1k энергии:</label>
-              <input id="energy-price-input" type="number" v-model.number="energyPrice" @change="handleEnergyPriceUpdate" min="0" placeholder="0"/>
+        <!-- Right sticky column: Total cost + Surplus chips -->
+        <aside class="bom-right">
+          <div class="bom-card bom-summary-card">
+            <div class="bom-card-header">
+              <h5>Стоимость крафта</h5>
             </div>
-            <div v-if="totalCost.isComplete">
-              <p class="cost-breakdown">
-                <span>Стоимость материалов:</span>
-                <strong>{{ formatPrice(totalMaterialsCost.cost) }}</strong>
-              </p>
-              <p class="cost-breakdown">
-                <span>Стоимость энергии ({{ formatPrice(bomResult.totalEnergy) }} ед.):</span>
-                <strong>{{ formatPrice(totalEnergyCost) }}</strong>
-              </p>
-              <hr class="cost-separator"/>
-              <p class="total-cost-summary">
-                <span>Итого:</span>
-                <strong>{{ formatPrice(totalCost.cost) }}</strong>
-              </p>
+
+            <div class="energy-field">
+              <label for="energy-price-input">Цена за 1k энергии</label>
+              <input id="energy-price-input" type="number" v-model.number="energyPrice" @change="handleEnergyPriceUpdate" min="0" placeholder="0" class="bom-price-input" />
             </div>
-            <p v-else class="total-cost-incomplete">
-              Невозможно рассчитать (не все цены заданы)
+
+            <div v-if="totalCost.isComplete" class="cost-rows">
+              <div class="cost-row">
+                <span>Материалы</span>
+                <strong>{{ formatPrice(totalMaterialsCost.cost) }} ₽</strong>
+              </div>
+              <div class="cost-row">
+                <span>Энергия ({{ formatPrice(bomResult.totalEnergy) }} ед.)</span>
+                <strong>{{ formatPrice(totalEnergyCost) }} ₽</strong>
+              </div>
+              <div class="cost-total-row">
+                <span>Итого</span>
+                <strong>{{ formatPrice(totalCost.cost) }} ₽</strong>
+              </div>
+            </div>
+            <p v-else class="bom-incomplete-note">
+              Задайте цены для всех ресурсов слева, чтобы рассчитать итоговую стоимость.
             </p>
           </div>
-        </div>
 
-        <div class="bom-side-column">
-          <div class="surplus-column">
-            <h5>Излишки производства:</h5>
-            <ul v-if="bomResult.surplusMaterials.size > 0" class="summary-list">
-              <li v-for="([id, data]) in bomResult.surplusMaterials" :key="`surplus-${id}`" class="summary-list-item">
-                <div class="item-info clickable" @click="viewItemDetails(data.summary)" role="button" tabindex="0" @keydown.enter.space="viewItemDetails(data.summary)">
-                  <img :src="getItemIcon(data.summary)" :alt="data.summary?.name.lines.ru || id" class="summary-icon" />
-                  <span class="item-name" :class="getItemColorClass(data.summary)">{{ data.summary?.name.lines.ru || id }}</span>
-                </div>
-                <span class="surplus-amount">x {{ data.amount }}</span>
-              </li>
-            </ul>
-            <p v-else>Излишков не будет.</p>
+          <div class="bom-card">
+            <div class="bom-card-header">
+              <h5>Излишки производства</h5>
+              <span v-if="bomResult.surplusMaterials.size > 0" class="bom-count-pill">
+                {{ bomResult.surplusMaterials.size }}
+              </span>
+            </div>
+            <div v-if="bomResult.surplusMaterials.size > 0" class="surplus-grid">
+              <div v-for="([id, data]) in bomResult.surplusMaterials" :key="`surplus-${id}`"
+                class="surplus-chip clickable" @click="viewItemDetails(data.summary)" role="button" tabindex="0" @keydown.enter.space="viewItemDetails(data.summary)">
+                <img :src="getItemIcon(data.summary)" :alt="data.summary?.name.lines.ru || id" class="surplus-icon" />
+                <span class="surplus-name" :class="getItemColorClass(data.summary)">{{ data.summary?.name.lines.ru || id }}</span>
+                <span class="surplus-qty">×{{ data.amount }}</span>
+              </div>
+            </div>
+            <p v-else class="bom-empty-note">Излишков не будет.</p>
           </div>
-        </div>
+        </aside>
       </div>
     </template>
-    <p v-else-if="!isLoading">Нет данных для итогов.</p>
+    <p v-else-if="!isLoading" class="bom-empty-note">Нет данных для итогов.</p>
+
+    <QuickAuctionModal
+      :visible="quickAuction.visible"
+      :item-id="quickAuction.itemId"
+      :item-summary="quickAuction.itemSummary"
+      :desired-quantity="quickAuction.desiredQuantity"
+      @close="closeQuickAuction"
+      @apply-price="handleQuickApplyPrice"
+      @view-item="emit('viewItem', $event)"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { defineProps, defineEmits, computed, ref, watch, onMounted } from 'vue';
+import { defineProps, defineEmits, computed, ref, reactive, watch, onMounted } from 'vue';
 import type { BillOfMaterialsResult, ItemSummary, MaterialsMarketData, MarketItem } from '../types/stalcraft';
 import { GITHUB_BASE_URL } from '../services/dataService';
+import QuickAuctionModal from './QuickAuctionModal.vue';
 
 const props = defineProps<{
   bomResult: BillOfMaterialsResult | null;
@@ -163,6 +233,33 @@ const emit = defineEmits<{
 }>();
 
 const energyPrice = ref(0);
+
+const quickAuction = reactive<{
+  visible: boolean;
+  itemId: string;
+  itemSummary?: ItemSummary;
+  desiredQuantity: number;
+}>({
+  visible: false,
+  itemId: '',
+  itemSummary: undefined,
+  desiredQuantity: 1,
+});
+
+const openQuickAuction = (itemId: string, itemSummary: ItemSummary | undefined, desiredQuantity: number) => {
+  quickAuction.itemId = itemId;
+  quickAuction.itemSummary = itemSummary;
+  quickAuction.desiredQuantity = desiredQuantity;
+  quickAuction.visible = true;
+};
+
+const closeQuickAuction = () => {
+  quickAuction.visible = false;
+};
+
+const handleQuickApplyPrice = (itemId: string, data: Partial<MarketItem>) => {
+  emit('updateMarketItem', itemId, data);
+};
 
 onMounted(() => {
     const savedPrice = props.materialsMarketData['_energyPrice']?.myPrice;
@@ -288,27 +385,365 @@ const viewItemDetails = (itemSummary: ItemSummary | undefined) => {
 </script>
 
 <style scoped>
-/* Scoped styles are now in global.css to be shared with MaterialsMarket if needed */
-.item-info {
+.bom-section-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.bom-section-header h4 {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bom-count-pill {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.bom-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+@media (min-width: 1040px) {
+  .bom-grid {
+    grid-template-columns: minmax(0, 1.7fr) minmax(340px, 1fr);
+  }
+}
+
+.bom-left,
+.bom-right {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (min-width: 1040px) {
+  .bom-right {
+    position: sticky;
+    top: 84px;
+  }
+}
+
+.bom-card {
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+}
+
+.bom-summary-card {
+  background: linear-gradient(180deg, rgba(245, 197, 24, 0.05) 0%, var(--bg-surface-2) 100%);
+  border-color: var(--accent-border);
+}
+
+.bom-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.bom-card-header h5 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.bom-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+}
+
+.bom-table-head,
+.bom-row {
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) 62px 68px 64px 96px 86px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  min-width: 590px;
+}
+
+.bom-table-head {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background-color: var(--bg-surface-2);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.bom-row {
+  font-size: 13px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--transition-fast);
+}
+
+.bom-row:last-child {
+  border-bottom: none;
+}
+
+.bom-row:hover {
+  background-color: rgba(255, 255, 255, 0.025);
+}
+
+.bom-row.is-owned {
+  opacity: 0.5;
+}
+
+.bom-item-cell {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.bom-icon {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.bom-item-name {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.col-right {
+  text-align: right;
+  justify-self: end;
+}
+
+.col-center {
+  text-align: center;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bom-qty {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bom-auc-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bom-fetch-btn.preview:hover {
+  background-color: var(--info-soft);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: var(--info);
+}
+
+.bom-fetch-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-2);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  padding: 0;
+}
+
+.bom-fetch-btn:hover:not(:disabled) {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.bom-fetch-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.bom-price-input {
+  width: 88px;
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-default);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  transition: border-color var(--transition-fast);
+  -moz-appearance: textfield;
+}
+
+.bom-price-input::-webkit-outer-spin-button,
+.bom-price-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.bom-price-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.bom-sum {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.energy-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  margin-bottom: 14px;
+}
+
+.energy-field label {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.cost-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cost-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-row strong {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.cost-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-default);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.cost-total-row strong {
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+
+.bom-incomplete-note,
+.bom-empty-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.surplus-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 7px;
+}
+
+.surplus-chip {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 7px 10px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  transition: all var(--transition-fast);
+  min-width: 0;
 }
+
+.surplus-chip:hover {
+  background-color: var(--bg-surface-3);
+  border-color: var(--accent-border);
+}
+
+.surplus-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.surplus-name {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  flex-grow: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.surplus-qty {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--success);
+  flex-shrink: 0;
+}
+
 .clickable {
   cursor: pointer;
-  border-radius: 4px;
-  padding: 2px 4px;
-  margin: -2px -4px; /* Compensate for padding to not shift layout */
 }
-.clickable:hover, .clickable:focus-visible {
-  background-color: rgba(255, 255, 255, 0.05);
-  outline: none;
-}
-.clickable:hover .item-name, .clickable:focus-visible .item-name {
-  color: #f2c200 !important;
-}
-.auction-icon {
-  width: 18px;
-  height: 18px;
+
+.clickable:hover .bom-item-name,
+.clickable:hover .surplus-name {
+  color: var(--accent) !important;
 }
 </style>

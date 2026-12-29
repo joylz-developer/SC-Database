@@ -58,8 +58,8 @@ const onItemClick = (path: string) => {
 <style scoped>
 #resultsContainer {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 14px;
 }
 
 .sentinel {
