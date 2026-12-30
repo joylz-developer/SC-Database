@@ -34,41 +34,57 @@
         </header>
 
         <!-- Summary bar -->
-        <section class="qa-summary">
-          <div class="qa-stat">
-            <span class="qa-stat-label">Нужно</span>
-            <span class="qa-stat-value">×{{ desiredQuantity }}</span>
-          </div>
-          <div class="qa-stat">
-            <span class="qa-stat-label">В наличии (выкуп)</span>
-            <span class="qa-stat-value" :class="{ warn: !isLoading && availableQty < desiredQuantity }">
-              {{ isLoading ? '…' : `${availableQty} шт.` }}
-            </span>
-          </div>
-          <div class="qa-stat">
-            <span class="qa-stat-label">Средняя цена / шт.</span>
-            <span class="qa-stat-value accent">
-              {{ isLoading ? '…' : averagePrice !== null ? `${formatPrice(averagePrice)} ₽` : '—' }}
-            </span>
-          </div>
-          <div class="qa-stat">
-            <span class="qa-stat-label">
-              {{ purchasedAmount > 0 && purchasedAmount < desiredQuantity ? `Итого за ×${purchasedAmount}` : `Итого за ×${desiredQuantity}` }}
-            </span>
-            <span class="qa-stat-value">
-              {{ isLoading ? '…' : totalCost !== null ? `${formatPrice(totalCost)} ₽` : '—' }}
-            </span>
-          </div>
+        <section class="qa-summary" :class="{ 'qa-summary-readonly': readOnly }">
+          <template v-if="!readOnly">
+            <div class="qa-stat">
+              <span class="qa-stat-label">Нужно</span>
+              <span class="qa-stat-value">×{{ desiredQuantity }}</span>
+            </div>
+            <div class="qa-stat">
+              <span class="qa-stat-label">В наличии (выкуп)</span>
+              <span class="qa-stat-value" :class="{ warn: !isLoading && availableQty < desiredQuantity }">
+                {{ isLoading ? '…' : `${availableQty} шт.` }}
+              </span>
+            </div>
+            <div class="qa-stat">
+              <span class="qa-stat-label">Средняя цена / шт.</span>
+              <span class="qa-stat-value accent">
+                {{ isLoading ? '…' : averagePrice !== null ? `${formatPrice(averagePrice)} ₽` : '—' }}
+              </span>
+            </div>
+            <div class="qa-stat">
+              <span class="qa-stat-label">
+                {{ purchasedAmount > 0 && purchasedAmount < desiredQuantity ? `Итого за ×${purchasedAmount}` : `Итого за ×${desiredQuantity}` }}
+              </span>
+              <span class="qa-stat-value">
+                {{ isLoading ? '…' : totalCost !== null ? `${formatPrice(totalCost)} ₽` : '—' }}
+              </span>
+            </div>
+          </template>
+          <template v-else>
+            <div class="qa-stat">
+              <span class="qa-stat-label">В наличии (выкуп)</span>
+              <span class="qa-stat-value">
+                {{ isLoading ? '…' : `${availableQty} шт.` }}
+              </span>
+            </div>
+            <div class="qa-stat">
+              <span class="qa-stat-label">Мин. цена / шт.</span>
+              <span class="qa-stat-value accent">
+                {{ isLoading ? '…' : minUnitPrice !== null ? `${formatPrice(minUnitPrice)} ₽` : '—' }}
+              </span>
+            </div>
+          </template>
         </section>
 
         <!-- Warning if shortage -->
-        <div v-if="!isLoading && availableQty > 0 && availableQty < desiredQuantity" class="qa-warning">
+        <div v-if="!readOnly && !isLoading && availableQty > 0 && availableQty < desiredQuantity" class="qa-warning">
           На аукционе недостаточно лотов с выкупом: доступно {{ availableQty }} из {{ desiredQuantity }} шт. Средняя цена рассчитана по всем доступным лотам.
         </div>
 
         <!-- Controls -->
-        <div class="qa-controls">
-          <span class="qa-legend">
+        <div class="qa-controls" :class="{ 'qa-controls-end': readOnly }">
+          <span v-if="!readOnly" class="qa-legend">
             <span class="qa-legend-dot"></span>
             Подсвечены самые дешёвые лоты, входящие в расчёт средней цены
           </span>
@@ -97,21 +113,21 @@
                 <th class="col-right">Цена / шт.</th>
                 <th class="col-right">Выкуп</th>
                 <th class="col-right">Осталось</th>
-                <th class="col-right">В расчёте</th>
+                <th v-if="!readOnly" class="col-right">В расчёте</th>
               </tr>
             </thead>
             <tbody>
               <tr
                 v-for="(row, idx) in displayedRows"
                 :key="row.lotId"
-                :class="{ 'is-selected': row.takenAmount > 0, 'no-buyout': !row.hasBuyout }"
+                :class="{ 'is-selected': !readOnly && row.takenAmount > 0, 'no-buyout': !row.hasBuyout }"
               >
                 <td class="col-center muted">{{ idx + 1 }}</td>
                 <td class="col-right mono">{{ row.amount }}</td>
                 <td class="col-right mono strong">{{ row.hasBuyout ? formatPrice(row.pricePerUnit) : '—' }}</td>
                 <td class="col-right mono">{{ row.hasBuyout ? formatPrice(row.buyoutPrice) : '—' }}</td>
                 <td class="col-right mono muted">{{ formatRemaining(row.endTime) }}</td>
-                <td class="col-right">
+                <td v-if="!readOnly" class="col-right">
                   <span v-if="row.takenAmount > 0" class="qa-take-badge">
                     берём {{ row.takenAmount }} шт.
                   </span>
@@ -131,6 +147,7 @@
           <div class="qa-footer-right">
             <button class="qa-btn secondary" @click="closeModal">Закрыть</button>
             <button
+              v-if="!readOnly"
               class="qa-btn primary"
               :disabled="isLoading || averagePrice === null"
               @click="applyPrice"
@@ -154,6 +171,7 @@ const props = defineProps<{
   itemId: string;
   itemSummary?: ItemSummary;
   desiredQuantity: number;
+  readOnly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -235,6 +253,9 @@ const availableQty = computed(() => calculation.value.availableQty);
 const purchasedAmount = computed(() => calculation.value.purchasedAmount);
 const totalCost = computed(() => calculation.value.totalCost);
 const averagePrice = computed(() => calculation.value.averagePrice);
+const minUnitPrice = computed(() =>
+  calculation.value.buyoutLots.length > 0 ? calculation.value.buyoutLots[0].pricePerUnit : null
+);
 
 const displayedRows = computed(() => {
   const withBuyout = calculation.value.buyoutLots.map(lot => ({
@@ -282,7 +303,7 @@ const closeModal = () => emit('close');
 const applyPrice = () => {
   if (averagePrice.value === null) return;
   emit('applyPrice', props.itemId, {
-    auctionPrice: averagePrice.value,
+    auctionPrice: Math.round(averagePrice.value),
     auctionQuantity: availableQty.value,
     lastFetched: new Date().toISOString(),
     useMyPrice: false,
@@ -456,6 +477,14 @@ onBeforeUnmount(() => {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   padding: 16px 22px 12px;
+}
+
+.qa-summary.qa-summary-readonly {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.qa-controls.qa-controls-end {
+  justify-content: flex-end;
 }
 
 @media (max-width: 640px) {

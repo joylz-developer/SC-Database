@@ -5,10 +5,35 @@
     <div v-else-if="error" class="error-message">{{ error }}</div>
     <div v-else-if="itemDetails" class="details-content">
       <div class="details-header">
-        <img :src="iconUrl" :alt="itemName" />
+        <img
+          :src="iconUrl"
+          :alt="itemName"
+          :class="{ 'header-item-link': viewMode === 'recipeOnly' }"
+          :role="viewMode === 'recipeOnly' ? 'link' : undefined"
+          :tabindex="viewMode === 'recipeOnly' ? 0 : undefined"
+          :title="viewMode === 'recipeOnly' ? `Открыть страницу «${itemName}»` : undefined"
+          @click="viewMode === 'recipeOnly' && navigateToAnotherItem(props.itemPath, 'full')"
+          @keydown.enter.space.prevent="viewMode === 'recipeOnly' && navigateToAnotherItem(props.itemPath, 'full')"
+        />
         <h2 :class="getItemColorClassById(currentItemId)">
-          {{ itemName }}
-          <span class="item-id-tag" @click.stop="copyId($event, currentItemId)">#{{ currentItemId }}</span>
+          <span
+            :class="{ 'header-item-link': viewMode === 'recipeOnly' }"
+            :role="viewMode === 'recipeOnly' ? 'link' : undefined"
+            :tabindex="viewMode === 'recipeOnly' ? 0 : undefined"
+            :title="viewMode === 'recipeOnly' ? `Открыть страницу «${itemName}»` : undefined"
+            @click="viewMode === 'recipeOnly' && navigateToAnotherItem(props.itemPath, 'full')"
+            @keydown.enter.space.prevent="viewMode === 'recipeOnly' && navigateToAnotherItem(props.itemPath, 'full')"
+          >{{ itemName }}</span>
+          <span class="item-id-tag" @click.stop="copyId($event, currentItemId)" title="Нажмите, чтобы скопировать ID">#{{ currentItemId }}</span>
+          <button
+            v-if="viewMode === 'recipeOnly' && currentItemId"
+            type="button"
+            class="header-auction-btn"
+            title="Быстрый просмотр лотов аукциона"
+            @click.stop="openHeaderQuickAuction"
+          >
+            Аукцион
+          </button>
         </h2>
       </div>
 
@@ -215,6 +240,17 @@
         </div>
       </div>
     </div>
+
+    <QuickAuctionModal
+      :visible="headerQuickAuctionVisible"
+      :item-id="currentItemId"
+      :item-summary="itemsByIdMap[currentItemId]"
+      :desired-quantity="desiredOutputQuantity > 0 ? desiredOutputQuantity : 1"
+      :read-only="true"
+      @close="headerQuickAuctionVisible = false"
+      @apply-price="handleHeaderApplyPrice"
+      @view-item="navigateToAnotherItem($event, 'full')"
+    />
   </div>
 </template>
 
@@ -228,6 +264,7 @@ import SalesHeatmap from './SalesHeatmap.vue';
 import LotSizeRating from './LotSizeRating.vue';
 import RecipeTree from './RecipeTree.vue';
 import BillOfMaterials from './BillOfMaterials.vue';
+import QuickAuctionModal from './QuickAuctionModal.vue';
 
 const props = defineProps<{
   itemPath: string;
@@ -296,27 +333,65 @@ const artifactQualityMap: Record<number, { name: string; color: string; classNam
   5: { name: 'Легендарное', color: '#ffa726', className: 'color-quality-5' },
 };
 
+const headerQuickAuctionVisible = ref(false);
+
+const openHeaderQuickAuction = () => {
+  if (!currentItemId.value) return;
+  headerQuickAuctionVisible.value = true;
+};
+
+const handleHeaderApplyPrice = (itemId: string, data: Partial<MarketItem>) => {
+  emit('updateMarketItem', itemId, data);
+};
+
+const fallbackCopyText = (text: string): boolean => {
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.left = '-9999px';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+};
+
 const copyId = async (event: MouseEvent, text: string) => {
   const el = event.target as HTMLElement;
   const originalText = el.textContent;
   if (!text) return;
-  try {
-    await navigator.clipboard.writeText(text);
+
+  let copied = false;
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {
+      copied = fallbackCopyText(text);
+    }
+  } else {
+    copied = fallbackCopyText(text);
+  }
+
+  if (copied) {
     el.textContent = 'Скопировано!';
     el.style.color = '#66bb6a';
-    setTimeout(() => {
-      el.textContent = originalText;
-      el.style.color = '';
-    }, 1500);
-  } catch (err) {
-    console.error('Failed to copy:', err);
+  } else {
     el.textContent = 'Ошибка!';
     el.style.color = '#ef5350';
-    setTimeout(() => {
-      el.textContent = originalText;
-      el.style.color = '';
-    }, 1500);
   }
+  setTimeout(() => {
+    el.textContent = originalText;
+    el.style.color = '';
+  }, 1500);
 };
 
 
@@ -1055,7 +1130,7 @@ const handleAutoPriceRequest = async (itemId: string, desiredQuantity: number) =
     }
 
     const data: Partial<MarketItem> = {
-      auctionPrice: avgPrice,
+      auctionPrice: avgPrice !== null ? Math.round(avgPrice) : null,
       auctionQuantity: availableQty,
       lastFetched: new Date().toISOString(),
       useMyPrice: false,
@@ -1095,4 +1170,46 @@ const formatInfoBlockValue = (element: InfoElement) => {
 
 <style>
 /* Styles are defined in src/assets/styles/global.css */
+</style>
+
+<style scoped>
+.header-item-link {
+  cursor: pointer;
+  transition: opacity var(--transition-fast), color var(--transition-fast);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 4px;
+}
+
+.header-item-link:hover,
+.header-item-link:focus-visible {
+  text-decoration-color: currentColor;
+  opacity: 0.9;
+  outline: none;
+}
+
+.header-auction-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  color: var(--accent);
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.header-auction-btn:hover,
+.header-auction-btn:focus-visible {
+  background-color: var(--accent);
+  color: #0b0d11;
+  border-color: var(--accent);
+  outline: none;
+}
 </style>

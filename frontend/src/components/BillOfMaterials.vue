@@ -6,10 +6,16 @@
     </div>
     <template v-if="bomResult">
       <div class="bom-section-header">
-        <h4>Сводка материалов и стоимости</h4>
-        <span class="bom-count-pill" v-if="sortedRawMaterials.length > 0">
-          Ресурсов: {{ sortedRawMaterials.length }}
-        </span>
+        <div class="bom-section-title">
+          <h4>Сводка материалов и стоимости</h4>
+          <span class="bom-count-pill" v-if="sortedRawMaterials.length > 0">
+            Ресурсов: {{ sortedRawMaterials.length }}
+          </span>
+        </div>
+        <div class="energy-header-field">
+          <label for="energy-price-input">Цена за 1k энергии</label>
+          <input id="energy-price-input" type="number" v-model.number="energyPrice" @change="handleEnergyPriceUpdate" min="0" placeholder="0" class="bom-price-input" />
+        </div>
       </div>
 
       <div class="bom-grid">
@@ -28,6 +34,7 @@
                 <span class="col-center">Источник</span>
                 <span class="col-right">Цена / шт.</span>
                 <span class="col-right">Сумма</span>
+                <span class="col-left">Доля</span>
               </div>
               <div v-for="([id, data]) in sortedRawMaterials" :key="`raw-${id}`" class="bom-row">
                 <div class="bom-item-cell clickable" @click="viewItemDetails(data.summary)" role="button" tabindex="0" @keydown.enter.space="viewItemDetails(data.summary)">
@@ -36,10 +43,13 @@
                   <button @click.stop="openQuickAuction(id, data.summary, data.amount)"
                     @keydown.stop
                     class="bom-fetch-btn preview bom-eye-btn"
-                    title="Быстрый просмотр лотов аукциона">
+                    title="Открыть аукцион">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                      <circle cx="12" cy="12" r="3"/>
+                      <path d="m14 13-7.5 7.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L11 10"/>
+                      <path d="m16 16 6-6"/>
+                      <path d="m8 8 6-6"/>
+                      <path d="m9 7 8 8"/>
+                      <path d="m21 11-8-8"/>
                     </svg>
                   </button>
                   <span
@@ -82,7 +92,16 @@
                   <input :id="`my-price-input-${id}`" type="number" :value="getEffectivePrice(id)"
                     @change="updateMyPrice(id, $event)" class="bom-price-input" placeholder="—" />
                 </div>
-                <span class="bom-sum col-right">{{ formatPrice(getEffectivePrice(id) !== null ? (getEffectivePrice(id) as number) * data.amount : null) }}</span>
+                <span class="bom-sum col-right">{{ formatPrice(getLineSum(id, data.amount)) }}</span>
+                <div class="bom-share-cell">
+                  <template v-if="getSharePercent(id, data.amount) !== null">
+                    <div class="bom-share-track">
+                      <div class="bom-share-fill" :style="{ width: `${getSharePercent(id, data.amount)}%` }"></div>
+                    </div>
+                    <span class="bom-share-pct">{{ getSharePercent(id, data.amount) }}%</span>
+                  </template>
+                  <span v-else class="bom-share-pct empty">—</span>
+                </div>
               </div>
             </div>
             <p v-else class="bom-empty-note">Все ресурсы отмечены как имеющиеся или не требуются.</p>
@@ -120,6 +139,7 @@
                 <span class="col-center">Источник</span>
                 <span class="col-right">Цена / шт.</span>
                 <span class="col-right">Сумма</span>
+                <span class="col-left">Доля</span>
               </div>
               <div v-for="([id, data]) in sortedOwnedMaterials" :key="`owned-${id}`" class="bom-row">
                 <div class="bom-item-cell clickable" @click="viewItemDetails(data.summary)" role="button" tabindex="0" @keydown.enter.space="viewItemDetails(data.summary)">
@@ -134,10 +154,13 @@
                   <button @click.stop="openQuickAuction(id, data.summary, data.amount)"
                     @keydown.stop
                     class="bom-fetch-btn preview bom-eye-btn"
-                    title="Быстрый просмотр лотов аукциона">
+                    title="Открыть аукцион">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                      <circle cx="12" cy="12" r="3"/>
+                      <path d="m14 13-7.5 7.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L11 10"/>
+                      <path d="m16 16 6-6"/>
+                      <path d="m8 8 6-6"/>
+                      <path d="m9 7 8 8"/>
+                      <path d="m21 11-8-8"/>
                     </svg>
                   </button>
                 </div>
@@ -167,7 +190,16 @@
                   <input :id="`my-price-input-owned-${id}`" type="number" :value="getEffectivePrice(id)"
                     @change="updateMyPrice(id, $event)" class="bom-price-input" placeholder="—" />
                 </div>
-                <span class="bom-sum col-right">{{ formatPrice(getEffectivePrice(id) !== null ? (getEffectivePrice(id) as number) * data.amount : null) }}</span>
+                <span class="bom-sum col-right">{{ formatPrice(getLineSum(id, data.amount)) }}</span>
+                <div class="bom-share-cell">
+                  <template v-if="getSharePercent(id, data.amount) !== null">
+                    <div class="bom-share-track">
+                      <div class="bom-share-fill" :style="{ width: `${getSharePercent(id, data.amount)}%` }"></div>
+                    </div>
+                    <span class="bom-share-pct">{{ getSharePercent(id, data.amount) }}%</span>
+                  </template>
+                  <span v-else class="bom-share-pct empty">—</span>
+                </div>
               </div>
             </div>
           </div>
@@ -178,11 +210,6 @@
           <div class="bom-card bom-summary-card">
             <div class="bom-card-header">
               <h5>Стоимость крафта</h5>
-            </div>
-
-            <div class="energy-field">
-              <label for="energy-price-input">Цена за 1k энергии</label>
-              <input id="energy-price-input" type="number" v-model.number="energyPrice" @change="handleEnergyPriceUpdate" min="0" placeholder="0" class="bom-price-input" />
             </div>
 
             <div v-if="totalCost.isComplete" class="cost-rows">
@@ -355,16 +382,21 @@ const getItemColorClass = (itemSummary?: ItemSummary): string => {
 
 const formatPrice = (value: number | null | undefined): string => {
   if (value === null || value === undefined || isNaN(value)) return '—';
-  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value);
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Math.round(value));
 }
 
 const getEffectivePrice = (itemId: string): number | null => {
   const marketInfo = props.materialsMarketData[itemId];
   if (!marketInfo) return null;
-  if (marketInfo.useMyPrice && marketInfo.myPrice !== null) {
-    return marketInfo.myPrice;
-  }
-  return marketInfo.auctionPrice ?? null;
+  const raw = marketInfo.useMyPrice && marketInfo.myPrice !== null
+    ? marketInfo.myPrice
+    : marketInfo.auctionPrice ?? null;
+  return raw !== null ? Math.round(raw) : null;
+};
+
+const getLineSum = (itemId: string, amount: number): number | null => {
+  const price = getEffectivePrice(itemId);
+  return price !== null ? Math.round(price * amount) : null;
 };
 
 const isCyclicMaterial = (itemId: string): boolean => {
@@ -458,18 +490,47 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', hideKeyTooltip);
 });
 
+const totalPricedMaterialsSum = computed(() => {
+  if (!props.bomResult) return 0;
+  let sum = 0;
+  for (const [itemId, data] of props.bomResult.rawMaterials.entries()) {
+    const line = getLineSum(itemId, data.amount);
+    if (line !== null && line > 0) sum += line;
+  }
+  for (const [itemId, data] of props.bomResult.ownedSkippedMaterials.entries()) {
+    const line = getLineSum(itemId, data.amount);
+    if (line !== null && line > 0) sum += line;
+  }
+  return sum;
+});
+
+const getSharePercent = (itemId: string, amount: number): number | null => {
+  const line = getLineSum(itemId, amount);
+  const total = totalPricedMaterialsSum.value;
+  if (line === null || total <= 0) return null;
+  return Math.round((line / total) * 100);
+};
+
+const sortByCostDesc = (
+  a: [string, { amount: number; summary: ItemSummary | undefined }],
+  b: [string, { amount: number; summary: ItemSummary | undefined }]
+): number => {
+  const sumA = getLineSum(a[0], a[1].amount);
+  const sumB = getLineSum(b[0], b[1].amount);
+  if (sumA !== null && sumB !== null && sumA !== sumB) return sumB - sumA;
+  if (sumA !== null && sumB === null) return -1;
+  if (sumA === null && sumB !== null) return 1;
+  return (a[1].summary?.name.lines.ru || '').localeCompare(b[1].summary?.name.lines.ru || '', 'ru');
+};
+
 const sortedRawMaterials = computed(() => {
   if (!props.bomResult) return [];
-  return Array.from(props.bomResult.rawMaterials.entries()).sort(([, a], [, b]) => {
-    return (a.summary?.name.lines.ru || '').localeCompare(b.summary?.name.lines.ru || '');
-  });
+  return Array.from(props.bomResult.rawMaterials.entries()).sort(sortByCostDesc);
 });
 
 const sortedOwnedMaterials = computed(() => {
   if (!props.bomResult) return [];
-  return Array.from(props.bomResult.ownedSkippedMaterials.entries()).sort(([, a], [, b]) => {
-    return (a.summary?.name.lines.ru || '').localeCompare(b.summary?.name.lines.ru || '');
-  });
+  return Array.from(props.bomResult.ownedSkippedMaterials.entries()).sort(sortByCostDesc);
 });
 
 const totalMaterialsCost = computed(() => {
@@ -519,8 +580,33 @@ const viewItemDetails = (itemSummary: ItemSummary | undefined) => {
 .bom-section-header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-bottom: 16px;
+}
+
+.bom-section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.energy-header-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px 5px 12px;
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.energy-header-field label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .bom-section-header h4 {
@@ -609,11 +695,11 @@ const viewItemDetails = (itemSummary: ItemSummary | undefined) => {
 .bom-table-head,
 .bom-row {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) 62px 42px 64px 96px 86px;
+  grid-template-columns: minmax(160px, 1fr) 50px 34px 54px 76px 84px 96px;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 8px 12px;
-  min-width: 590px;
+  min-width: 620px;
 }
 
 .bom-table-head {
@@ -765,22 +851,51 @@ const viewItemDetails = (itemSummary: ItemSummary | undefined) => {
   color: var(--accent);
 }
 
-.energy-field {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  margin-bottom: 14px;
+.col-left {
+  text-align: left;
 }
 
-.energy-field label {
-  font-size: 12.5px;
-  color: var(--text-secondary);
-  font-weight: 500;
+.bom-share-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bom-row .bom-price-input {
+  width: 74px;
+  padding: 5px 6px;
+}
+
+.bom-share-track {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  min-width: 40px;
+}
+
+.bom-share-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent);
+  transition: width 180ms ease;
+}
+
+.bom-share-pct {
+  width: 30px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.bom-share-pct.empty {
+  width: 100%;
+  text-align: left;
 }
 
 .cost-rows {
