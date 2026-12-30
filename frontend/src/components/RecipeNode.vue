@@ -1,8 +1,10 @@
 <template>
   <div class="recipe-node" :class="{
-    'is-owned': isVisuallyTreatedAsOwned
+    'is-owned': isVisuallyTreatedAsOwned,
+    'is-search-match': isSearchMatch,
+    'is-search-primary': isPrimaryHighlight
   }">
-    <div class="node-main-line">
+    <div ref="nodeLineEl" class="node-main-line">
       <label :for="`owned-checkbox-${itemId}-${depth}-${nodePath}`" class="custom-checkbox-label" @click.stop :title="localIsOwnedToggle ? 'Снять отметку' : 'Отметить как имеющийся'">
         <input type="checkbox" v-model="localIsOwnedToggle" :id="`owned-checkbox-${itemId}-${depth}-${nodePath}`"
           class="owned-checkbox-hidden" :aria-label="`Отметить ${nodeItemName} как имеющийся`"
@@ -68,14 +70,20 @@
         :processing-stack="new Set(props.processingStack).add(props.itemId)"
         :owned-items-set-from-parent="ownedItemsSetFromParent" :ancestor-is-owned="isVisuallyTreatedAsOwned"
         :ultimate-root-item-id="props.ultimateRootItemId" :expand-all-signal="expandAllSignal"
-        :expand-collapse-trigger-key="expandCollapseTriggerKey" @view-item="handleViewItemBubble"
+        :expand-collapse-trigger-key="expandCollapseTriggerKey"
+        :reveal-ancestor-paths="revealAncestorPaths"
+        :highlight-node-path="highlightNodePath"
+        :highlight-item-id="highlightItemId"
+        :reveal-trigger-key="revealTriggerKey"
+        :recipe-selections="recipeSelections"
+        @view-item="handleViewItemBubble"
         @recipe-selection-changed="handleChildRecipeSelection" @material-state-changed="handleChildMaterialState" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, defineProps, defineEmits, watch, onMounted } from 'vue';
+import { ref, computed, defineProps, defineEmits, watch, onMounted, nextTick } from 'vue';
 import type { ItemSummary, Recipe, ItemsByIdMap } from '../types/stalcraft';
 
 const props = defineProps<{
@@ -94,6 +102,11 @@ const props = defineProps<{
   ultimateRootItemId: string; // ID of the top-most item in the entire tree
   expandCollapseTriggerKey: number;
   expandAllSignal: boolean;
+  revealAncestorPaths?: Set<string>;
+  highlightNodePath?: string;
+  highlightItemId?: string;
+  revealTriggerKey?: number;
+  recipeSelections?: Map<string, number>;
 }>();
 
 const emit = defineEmits<{
@@ -102,8 +115,20 @@ const emit = defineEmits<{
   (e: 'materialStateChanged', itemId: string, isOwned: boolean): void; // itemId is fine for global owned state
 }>();
 
+const nodeLineEl = ref<HTMLElement | null>(null);
 const isExpanded = ref(false);
-const selectedRecipeIndex = ref<number>(0);
+const localSelectedRecipeIndex = ref<number>(0);
+
+const isPrimaryHighlight = computed(() =>
+  (props.revealTriggerKey || 0) > 0 &&
+  !!props.highlightNodePath &&
+  props.nodePath === props.highlightNodePath
+);
+
+const isSearchMatch = computed(() =>
+  (props.revealTriggerKey || 0) > 0 &&
+  (isPrimaryHighlight.value || (!!props.highlightItemId && props.itemId === props.highlightItemId))
+);
 
 const isRecursiveNode = computed(() => props.processingStack.has(props.itemId));
 
@@ -138,6 +163,27 @@ const hasNonCyclicRecipe = computed(() => {
 const isCraftable = computed(() => hasNonCyclicRecipe.value);
 
 const hasMultipleRecipes = computed(() => availableRecipes.value.length > 1);
+
+const selectedRecipeIndex = computed<number>(() => {
+  const recipes = availableRecipes.value;
+  if (recipes.length === 0) return 0;
+
+  const firstNonCyclicIndex = recipes.findIndex(r => !isRecipeCyclic(r));
+  const globalIdx = props.recipeSelections?.get(props.itemId);
+
+  if (globalIdx !== undefined && globalIdx >= 0 && globalIdx < recipes.length) {
+    if (!isRecipeCyclic(recipes[globalIdx]) || firstNonCyclicIndex < 0) {
+      return globalIdx;
+    }
+    return firstNonCyclicIndex;
+  }
+
+  if (firstNonCyclicIndex >= 0) {
+    return firstNonCyclicIndex;
+  }
+
+  return Math.max(0, Math.min(localSelectedRecipeIndex.value, recipes.length - 1));
+});
 
 const currentRecipeToDisplay = computed<Recipe | undefined>(() => {
   if (availableRecipes.value.length === 0) return undefined;
@@ -191,31 +237,15 @@ const targetAmountDisplay = computed(() => {
 });
 
 
-watch(selectedRecipeIndex, (newIndex) => {
-  if (isCraftable.value) {
-    emit('recipeSelectionChanged', props.nodePath, props.itemId, newIndex);
-  }
-});
-
 onMounted(() => {
-  if (isCraftable.value && availableRecipes.value.length > 0) {
-    // Find the first non-cyclic recipe to select by default
+  if (isCraftable.value && availableRecipes.value.length > 0 && !props.recipeSelections?.has(props.itemId)) {
     const firstNonCyclicIndex = availableRecipes.value.findIndex(r => !isRecipeCyclic(r));
-    selectedRecipeIndex.value = firstNonCyclicIndex >= 0 ? firstNonCyclicIndex : 0;
-    emit('recipeSelectionChanged', props.nodePath, props.itemId, selectedRecipeIndex.value);
+    if (firstNonCyclicIndex > 0) {
+      // Promote non-cyclic alternative (e.g. Polymers #2) globally across all branches
+      emit('recipeSelectionChanged', props.nodePath, props.itemId, firstNonCyclicIndex);
+    }
   }
 });
-
-watch(availableRecipes, (newRecipes) => {
-  if (newRecipes.length > 0 && selectedRecipeIndex.value >= newRecipes.length) {
-    selectedRecipeIndex.value = 0;
-  } else if (newRecipes.length === 0) {
-    selectedRecipeIndex.value = 0;
-  }
-  if (isCraftable.value && newRecipes.length > 0) {
-    emit('recipeSelectionChanged', props.nodePath, props.itemId, selectedRecipeIndex.value);
-  }
-}, { immediate: true });
 
 
 const currentRecipeResultAmount = computed(() => {
@@ -288,8 +318,9 @@ const toggleExpand = () => {
 };
 
 const selectRecipe = (index: number) => {
-  if (selectedRecipeIndex.value !== index) {
-    selectedRecipeIndex.value = index;
+  localSelectedRecipeIndex.value = index;
+  if (isCraftable.value) {
+    emit('recipeSelectionChanged', props.nodePath, props.itemId, index);
   }
   // Expand automatically only if the selected recipe is not cyclic
   if (!isExpanded.value && isCraftable.value && !isRecipeCyclic(availableRecipes.value[index])) {
@@ -331,11 +362,35 @@ watch(() => props.expandCollapseTriggerKey, () => {
   }
 }, { immediate: true });
 
+watch(() => props.revealTriggerKey, () => {
+  if ((props.revealTriggerKey || 0) > 0) {
+    if (props.revealAncestorPaths?.has(props.nodePath) && isCraftable.value) {
+      isExpanded.value = true;
+    }
+    if (props.highlightNodePath && props.nodePath === props.highlightNodePath) {
+      nextTick(() => {
+        nodeLineEl.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    }
+  }
+}, { immediate: true });
+
 </script>
 
 <style scoped>
 .recipe-node.is-owned {
   opacity: 0.5;
+}
+
+.recipe-node.is-search-match > .node-main-line > .node-info {
+  background-color: rgba(245, 197, 24, 0.08);
+  border-color: rgba(245, 197, 24, 0.35);
+}
+
+.recipe-node.is-search-primary > .node-main-line > .node-info {
+  background-color: rgba(245, 197, 24, 0.14);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(245, 197, 24, 0.18);
 }
 
 .recipe-node.is-owned .node-name span,

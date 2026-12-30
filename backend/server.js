@@ -284,6 +284,39 @@ app.delete('/api/auction/:region/:itemId/history/cache', async (req, res) => {
 });
 
 
+const STALCRAFT_DB_BASE_URL = 'https://raw.githubusercontent.com/EXBO-Studio/stalcraft-database/main/global';
+
+app.get('/api/stalcraft-db/*', async (req, res) => {
+    const rawSubPath = req.params[0] || '';
+    const normalizedPath = path.posix.normalize('/' + rawSubPath);
+
+    if (!normalizedPath.startsWith('/icons/') && !normalizedPath.startsWith('/items/')) {
+        return res.status(400).json({ message: 'Invalid stalcraft-db path' });
+    }
+
+    if (normalizedPath.includes('..')) {
+        return res.status(400).json({ message: 'Invalid path' });
+    }
+
+    try {
+        const response = await axios.get(STALCRAFT_DB_BASE_URL + normalizedPath, {
+            responseType: 'arraybuffer',
+            timeout: 15000,
+        });
+
+        const contentType = response.headers['content-type'] ||
+            (normalizedPath.endsWith('.png') ? 'image/png' : 'application/json; charset=utf-8');
+
+        res.set('Content-Type', contentType);
+        res.set('Cache-Control', 'public, max-age=86400');
+        res.status(200).send(Buffer.from(response.data));
+    } catch (error) {
+        const status = error.response?.status || 502;
+        console.error(`Error proxying stalcraft-db ${normalizedPath}:`, status, error.message);
+        res.status(status).json({ message: 'Failed to fetch asset from stalcraft-database' });
+    }
+});
+
 app.listen(port, () => {
     console.log(`Backend proxy server listening at http://localhost:${port}`);
 });

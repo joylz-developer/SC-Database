@@ -177,7 +177,8 @@
             <RecipeTree v-show="selectedRecipeTabIndex === recipeIdx || recipesProducingCurrentItem.length === 1"
               :root-item-id="currentItemId" :recipe="recipe" :target-output-quantity="desiredOutputQuantity"
               :items-by-id-map="itemsByIdMap" :all-recipes="allRecipes" :view-mode="viewMode"
-              :owned-items-set="userManuallyOwnedItemsSet" :total-energy="calculateTotalEnergyForRecipeHeader(recipe)"
+              :owned-items-set="userManuallyOwnedItemsSet" :recipe-selections="userRecipeSelections"
+              :total-energy="calculateTotalEnergyForRecipeHeader(recipe)"
               :total-yield="calculateTotalYieldForRecipe(recipe)" @view-item="navigateToAnotherItem"
               @recipe-selection-changed="handleRecipeSelectionUpdate"
               @material-state-changed="handleMaterialStateUpdate" @navigate-to-recipe-view="emitNavigateToRecipeView" />
@@ -778,7 +779,57 @@ function generateBillOfMaterials(
   const ownedSkippedMap = new Map<string, number>();
   const producedItemsMap = new Map<string, number>();
   const consumedAsIngredientMap = new Map<string, number>();
+  const availablePool = new Map<string, number>();
+  const cyclicMaterialsSet = new Set<string>();
+  const cyclicReasonsMap = new Map<string, Set<string>>();
+  const resolvedGlobalRecipeIndex = new Map<string, number>(pathBasedRecipeSelections);
   let currentTotalEnergy = 0;
+
+  // Determine a consistent global recipe per itemId when none is explicitly selected:
+  // if any branch makes recipe #0 cyclic, prefer the first non-cyclic recipe across all branches.
+  function resolveDefaultRecipes(currentNodeId: string, processingStack: Set<string>): void {
+    if (manuallyOwnedItems.has(currentNodeId)) return;
+    const isRoot = processingStack.size === 0;
+    if (isRoot) {
+      const nextStack = new Set(processingStack).add(currentNodeId);
+      for (const ing of rootRecipeForBoM.ingredients) {
+        resolveDefaultRecipes(ing.item, nextStack);
+      }
+      return;
+    }
+
+    const availableRecipes = allRecipes.filter(r => r.result.some(res => res.item === currentNodeId));
+    if (availableRecipes.length === 0) return;
+
+    const firstNonCyclicIndex = availableRecipes.findIndex(
+      r => !r.ingredients.some(ing => processingStack.has(ing.item))
+    );
+
+    if (!pathBasedRecipeSelections.has(currentNodeId)) {
+      const existingDefault = resolvedGlobalRecipeIndex.get(currentNodeId);
+      if (existingDefault === undefined) {
+        if (firstNonCyclicIndex >= 0) {
+          resolvedGlobalRecipeIndex.set(currentNodeId, firstNonCyclicIndex);
+        }
+      } else if (
+        firstNonCyclicIndex >= 0 &&
+        availableRecipes[existingDefault]?.ingredients.some(ing => processingStack.has(ing.item))
+      ) {
+        resolvedGlobalRecipeIndex.set(currentNodeId, firstNonCyclicIndex);
+      }
+    }
+
+    const chosenIdx = resolvedGlobalRecipeIndex.get(currentNodeId) ?? (firstNonCyclicIndex >= 0 ? firstNonCyclicIndex : 0);
+    const chosenRecipe = availableRecipes[chosenIdx] || availableRecipes[0];
+    if (!chosenRecipe || chosenRecipe.ingredients.some(ing => processingStack.has(ing.item))) return;
+
+    const nextStack = new Set(processingStack).add(currentNodeId);
+    for (const ing of chosenRecipe.ingredients) {
+      resolveDefaultRecipes(ing.item, nextStack);
+    }
+  }
+
+  resolveDefaultRecipes(bomRootItemId, new Set());
 
   function processNode(currentNodeId: string, amountNeeded: number, currentPath: string, processingStack: Set<string>): void {
     if (manuallyOwnedItems.has(currentNodeId)) {
@@ -786,37 +837,73 @@ function generateBillOfMaterials(
       return;
     }
 
+    const isRoot = processingStack.size === 0;
     const availableRecipes = allRecipes.filter(r => r.result.some(res => res.item === currentNodeId));
-    if (availableRecipes.length === 0) {
+    if (!isRoot && availableRecipes.length === 0) {
       rawMaterialsMap.set(currentNodeId, (rawMaterialsMap.get(currentNodeId) || 0) + amountNeeded);
       return;
     }
 
-    const recipeSelectionKey = currentPath;
-    let selectedRecipeIndex = pathBasedRecipeSelections.get(recipeSelectionKey);
-    if (selectedRecipeIndex === undefined) {
+    // Reuse excess intermediate items produced by earlier branches before crafting more.
+    let remainingToCraft = amountNeeded;
+    if (!isRoot) {
+      const available = availablePool.get(currentNodeId) || 0;
+      if (available > 0) {
+        const usedFromPool = Math.min(available, remainingToCraft);
+        availablePool.set(currentNodeId, available - usedFromPool);
+        remainingToCraft -= usedFromPool;
+      }
+      if (remainingToCraft <= 0) {
+        return;
+      }
+    }
+
+    let chosenRecipe: Recipe | undefined;
+    if (isRoot) {
+      chosenRecipe = rootRecipeForBoM;
+    } else {
       const firstNonCyclicIndex = availableRecipes.findIndex(
         r => !r.ingredients.some(ing => processingStack.has(ing.item))
       );
-      selectedRecipeIndex = firstNonCyclicIndex >= 0 ? firstNonCyclicIndex : 0;
+      let selectedRecipeIndex = resolvedGlobalRecipeIndex.get(currentNodeId);
+      if (selectedRecipeIndex === undefined) {
+        selectedRecipeIndex = firstNonCyclicIndex >= 0 ? firstNonCyclicIndex : 0;
+      } else if (
+        firstNonCyclicIndex >= 0 &&
+        availableRecipes[selectedRecipeIndex]?.ingredients.some(ing => processingStack.has(ing.item))
+      ) {
+        selectedRecipeIndex = firstNonCyclicIndex;
+      }
+      chosenRecipe = availableRecipes[selectedRecipeIndex] || availableRecipes[0];
     }
-    const chosenRecipe = availableRecipes[selectedRecipeIndex] || availableRecipes[0];
 
     if (!chosenRecipe) {
-      rawMaterialsMap.set(currentNodeId, (rawMaterialsMap.get(currentNodeId) || 0) + amountNeeded);
+      rawMaterialsMap.set(currentNodeId, (rawMaterialsMap.get(currentNodeId) || 0) + remainingToCraft);
       return;
     }
 
     const isNodeCyclic = chosenRecipe.ingredients.some(ing => processingStack.has(ing.item));
     if (isNodeCyclic) {
-      ownedSkippedMap.set(currentNodeId, (ownedSkippedMap.get(currentNodeId) || 0) + amountNeeded);
+      rawMaterialsMap.set(currentNodeId, (rawMaterialsMap.get(currentNodeId) || 0) + remainingToCraft);
+      cyclicMaterialsSet.add(currentNodeId);
+      const reasons = cyclicReasonsMap.get(currentNodeId) || new Set<string>();
+      for (const ing of chosenRecipe.ingredients) {
+        if (processingStack.has(ing.item)) {
+          reasons.add(itemsByIdMap[ing.item]?.name?.lines?.ru || ing.item);
+        }
+      }
+      cyclicReasonsMap.set(currentNodeId, reasons);
       return;
     }
 
     const resultEntry = chosenRecipe.result.find(r => r.item === currentNodeId);
     const resultAmountPerCraft = resultEntry ? Math.max(1, resultEntry.amount) : 1;
-    const craftsNeeded = Math.ceil(amountNeeded / resultAmountPerCraft);
+    const craftsNeeded = Math.ceil(remainingToCraft / resultAmountPerCraft);
     const totalYield = craftsNeeded * resultAmountPerCraft;
+
+    if (!isRoot && totalYield > remainingToCraft) {
+      availablePool.set(currentNodeId, (availablePool.get(currentNodeId) || 0) + (totalYield - remainingToCraft));
+    }
 
     producedItemsMap.set(currentNodeId, (producedItemsMap.get(currentNodeId) || 0) + totalYield);
     currentTotalEnergy += craftsNeeded * chosenRecipe.energy;
@@ -860,11 +947,14 @@ function generateBillOfMaterials(
     surplusMaterials: new Map(),
     ownedSkippedMaterials: new Map(),
     totalEnergy: currentTotalEnergy,
+    cyclicMaterials: cyclicMaterialsSet,
+    cyclicReasons: new Map(),
   };
 
   rawMaterialsMap.forEach((amount, id) => finalBom.rawMaterials.set(id, { amount, summary: itemsByIdMap[id] }));
   surplusMaterialsMap.forEach((amount, id) => finalBom.surplusMaterials.set(id, { amount, summary: itemsByIdMap[id] }));
   ownedSkippedMap.forEach((amount, id) => finalBom.ownedSkippedMaterials.set(id, { amount, summary: itemsByIdMap[id] }));
+  cyclicReasonsMap.forEach((reasons, id) => finalBom.cyclicReasons!.set(id, Array.from(reasons)));
 
   return finalBom;
 }
@@ -906,8 +996,8 @@ watch([
   { deep: true, immediate: true }
 );
 
-const handleRecipeSelectionUpdate = (nodePath: string, itemId: string, recipeIndex: number) => {
-  userRecipeSelections.set(nodePath, recipeIndex);
+const handleRecipeSelectionUpdate = (_nodePath: string, itemId: string, recipeIndex: number) => {
+  userRecipeSelections.set(itemId, recipeIndex);
 };
 
 const handleMaterialStateUpdate = (itemId: string, isOwned: boolean) => {

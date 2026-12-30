@@ -116,6 +116,8 @@ export interface BillOfMaterialsResult {
       summary: ItemSummary | undefined;
     }
   >;
+  cyclicMaterials?: Set<string>;
+  cyclicReasons?: Map<string, string[]>;
 }
 
 // Типы данных для бонусного крафта

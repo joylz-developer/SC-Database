@@ -3,19 +3,8 @@
     <div class="hm-header">
       <div class="hm-title-group">
         <h3>Объём продаж по времени</h3>
-        <div class="hm-status-line">
-          <span v-if="hoveredInfo" class="hm-hover-readout">
-            {{ hoveredInfo.title }}
-            · <b>{{ formatAmount(hoveredInfo.amount) }} шт.</b>
-            · <b class="rub">{{ formatAmount(hoveredInfo.totalPrice) }} ₽</b>
-            · {{ hoveredInfo.count }} {{ pluralDeals(hoveredInfo.count) }}
-            <template v-if="hoveredInfo.avgPrice !== null">
-              · ср. {{ formatPrice(hoveredInfo.avgPrice) }} ₽/шт.
-            </template>
-          </span>
-          <span v-else class="hm-subtitle">
-            Ярче клетка — больше объём · нажмите на неделю для сворачивания, на клетку — для сделок
-          </span>
+        <div class="hm-subtitle">
+          Ярче клетка — больше объём · нажмите на неделю для сворачивания, на клетку — для сделок
         </div>
       </div>
 
@@ -49,7 +38,7 @@
     </div>
 
     <!-- Single horizontally synced & vertically bounded viewport -->
-    <div class="hm-scroll-outer">
+    <div class="hm-scroll-outer" @scroll.passive="hideTooltip">
       <div class="hm-scroll-x" :style="scrollInnerStyle">
         <!-- Sticky Top Time Header -->
         <div class="hm-row-layout hm-time-header-row">
@@ -92,8 +81,8 @@
                 :key="`ws-${week.key}-${sumCell.colIndex}`"
                 :class="['hm-sum-cell', { 'has-data': sumCell.count > 0, peak: sumCell.isPeak }]"
                 :style="{ height: sumCellHeightPx, backgroundColor: sumCell.bgColor }"
-                @mouseenter="sumCell.count > 0 ? (hoveredInfo = sumCell.hoverInfo) : (hoveredInfo = null)"
-                @mouseleave="hoveredInfo = null"
+                @mouseenter="sumCell.count > 0 ? showTooltip($event, sumCell.hoverInfo, false) : hideTooltip()"
+                @mouseleave="hideTooltip"
               >
                 <span v-if="showInlineNumbers && sumCell.count > 0" :class="['hm-sum-val', { dark: sumCell.isDarkText }]">
                   {{ formatCompact(metric === 'revenue' ? sumCell.totalPrice : sumCell.amount) }}
@@ -126,10 +115,10 @@
                   :class="['hm-cell', { clickable: cell.count > 0, peak: cell.isPeak, 'light-text': cell.isDarkText }]"
                   :style="getCellStyle(cell)"
                   :aria-label="`${row.longLabel} ${cell.timeLabel}: ${cell.amount} шт., ${formatAmount(cell.totalPrice)} ₽, ${cell.count} сделок`"
-                  @mouseenter="cell.count > 0 ? (hoveredInfo = cell.hoverInfo) : (hoveredInfo = null)"
-                  @mouseleave="hoveredInfo = null"
-                  @focus="cell.count > 0 && (hoveredInfo = cell.hoverInfo)"
-                  @blur="hoveredInfo = null"
+                  @mouseenter="cell.count > 0 ? showTooltip($event, cell.hoverInfo, true) : hideTooltip()"
+                  @mouseleave="hideTooltip"
+                  @focus="cell.count > 0 && showTooltip($event, cell.hoverInfo, true)"
+                  @blur="hideTooltip"
                   @click="cell.count > 0 && openCellModal(cell)"
                 >
                   <span v-if="showInlineNumbers && cell.count > 0" class="hm-cell-val">
@@ -181,6 +170,38 @@
       </div>
     </footer>
 
+    <Teleport to="body">
+      <div
+        v-if="hoveredInfo"
+        ref="tooltipEl"
+        class="hm-floating-tooltip"
+        :class="tooltipPlacement"
+        :style="tooltipStyle"
+        role="tooltip"
+      >
+        <div class="hm-tt-title">{{ hoveredInfo.title }}</div>
+        <div class="hm-tt-grid">
+          <div class="hm-tt-row">
+            <span class="hm-tt-label">Количество</span>
+            <span class="hm-tt-value">{{ formatAmount(hoveredInfo.amount) }} шт.</span>
+          </div>
+          <div class="hm-tt-row">
+            <span class="hm-tt-label">Сумма</span>
+            <span class="hm-tt-value rub">{{ formatAmount(hoveredInfo.totalPrice) }} ₽</span>
+          </div>
+          <div class="hm-tt-row">
+            <span class="hm-tt-label">Сделок</span>
+            <span class="hm-tt-value">{{ hoveredInfo.count }} {{ pluralDeals(hoveredInfo.count) }}</span>
+          </div>
+          <div v-if="hoveredInfo.avgPrice !== null" class="hm-tt-row">
+            <span class="hm-tt-label">Средняя цена</span>
+            <span class="hm-tt-value">{{ formatPrice(hoveredInfo.avgPrice) }} ₽/шт.</span>
+          </div>
+        </div>
+        <div v-if="tooltipIsClickable" class="hm-tt-hint">Нажмите, чтобы открыть сделки</div>
+      </div>
+    </Teleport>
+
     <TransactionModal
       :visible="isModalVisible"
       :transactions="selectedTransactions"
@@ -191,7 +212,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import type { PriceHistoryEntry } from '../types/stalcraft';
 import TransactionModal from './TransactionModal.vue';
 
@@ -271,6 +292,96 @@ const intervalOptions = [
 const metric = ref<'amount' | 'revenue'>('amount');
 const selectedIntervalMin = ref(60);
 const hoveredInfo = ref<HoverInfo | null>(null);
+const tooltipEl = ref<HTMLElement | null>(null);
+const tooltipIsClickable = ref(false);
+const tooltipPlacement = ref<'right' | 'left' | 'top' | 'bottom'>('right');
+const tooltipReady = ref(false);
+const tooltipCoords = ref({ left: 0, top: 0 });
+const tooltipStyle = computed(() => ({
+  left: `${tooltipCoords.value.left}px`,
+  top: `${tooltipCoords.value.top}px`,
+  visibility: tooltipReady.value ? ('visible' as const) : ('hidden' as const),
+}));
+
+const TOOLTIP_MARGIN = 10;
+const TOOLTIP_GAP = 14;
+
+const positionTooltip = (target: HTMLElement) => {
+  const tt = tooltipEl.value;
+  if (!tt) return;
+
+  const rect = target.getBoundingClientRect();
+  const ttWidth = tt.offsetWidth;
+  const ttHeight = tt.offsetHeight;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  const spaceRight = vw - rect.right - TOOLTIP_MARGIN;
+  const spaceLeft = rect.left - TOOLTIP_MARGIN;
+  const spaceTop = rect.top - TOOLTIP_MARGIN;
+
+  let left = 0;
+  let top = 0;
+
+  if (spaceRight >= ttWidth + TOOLTIP_GAP) {
+    // Prefer right side of the cell so we never cover the hovered cell or row above/below
+    tooltipPlacement.value = 'right';
+    left = rect.right + TOOLTIP_GAP;
+    top = rect.top + rect.height / 2 - ttHeight / 2;
+    top = Math.max(TOOLTIP_MARGIN, Math.min(vh - ttHeight - TOOLTIP_MARGIN, top));
+  } else if (spaceLeft >= ttWidth + TOOLTIP_GAP) {
+    tooltipPlacement.value = 'left';
+    left = rect.left - ttWidth - TOOLTIP_GAP;
+    top = rect.top + rect.height / 2 - ttHeight / 2;
+    top = Math.max(TOOLTIP_MARGIN, Math.min(vh - ttHeight - TOOLTIP_MARGIN, top));
+  } else if (spaceTop >= ttHeight + TOOLTIP_GAP) {
+    tooltipPlacement.value = 'top';
+    top = rect.top - ttHeight - TOOLTIP_GAP;
+    left = rect.left + rect.width / 2 - ttWidth / 2;
+    left = Math.max(TOOLTIP_MARGIN, Math.min(vw - ttWidth - TOOLTIP_MARGIN, left));
+  } else {
+    tooltipPlacement.value = 'bottom';
+    top = rect.bottom + TOOLTIP_GAP;
+    left = rect.left + rect.width / 2 - ttWidth / 2;
+    left = Math.max(TOOLTIP_MARGIN, Math.min(vw - ttWidth - TOOLTIP_MARGIN, left));
+  }
+
+  tooltipCoords.value = { left: Math.round(left), top: Math.round(top) };
+  tooltipReady.value = true;
+};
+
+let tooltipSeq = 0;
+
+const showTooltip = (event: MouseEvent | FocusEvent, info: HoverInfo, clickable: boolean) => {
+  const target = event.currentTarget as HTMLElement | null;
+  const seq = ++tooltipSeq;
+  tooltipReady.value = false;
+  hoveredInfo.value = info;
+  tooltipIsClickable.value = clickable;
+  if (!target) return;
+  nextTick(() => {
+    if (seq === tooltipSeq && hoveredInfo.value) {
+      positionTooltip(target);
+    }
+  });
+};
+
+const hideTooltip = () => {
+  tooltipSeq++;
+  hoveredInfo.value = null;
+  tooltipReady.value = false;
+};
+
+onMounted(() => {
+  window.addEventListener('scroll', hideTooltip, true);
+  window.addEventListener('resize', hideTooltip);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', hideTooltip, true);
+  window.removeEventListener('resize', hideTooltip);
+});
+
 const collapsedWeeks = ref<Set<string>>(new Set());
 const initializedWeeks = ref<Set<string>>(new Set());
 
@@ -648,6 +759,7 @@ const summaryStats = computed(() => ({
 }));
 
 const openCellModal = (cell: HeatmapCell) => {
+  hideTooltip();
   selectedTransactions.value = [...cell.transactions].sort(
     (a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()
   );
@@ -710,34 +822,10 @@ const pluralDeals = (n: number): string => {
   letter-spacing: -0.01em;
 }
 
-.hm-status-line {
-  height: 20px;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
 .hm-subtitle {
   font-size: 12px;
   line-height: 20px;
   color: var(--text-muted);
-}
-
-.hm-hover-readout {
-  font-size: 12px;
-  line-height: 20px;
-  font-family: var(--font-mono);
-  color: var(--text-secondary);
-}
-
-.hm-hover-readout b {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.hm-hover-readout b.rub {
-  color: var(--accent);
 }
 
 .hm-controls {
@@ -1083,3 +1171,72 @@ const pluralDeals = (n: number): string => {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 </style>
+
+<style>
+.hm-floating-tooltip {
+  position: fixed;
+  z-index: 2000;
+  pointer-events: none;
+  min-width: 215px;
+  max-width: 300px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  backdrop-filter: blur(8px);
+}
+
+.hm-tt-title {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 12px;
+  margin-bottom: 6px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.hm-tt-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hm-tt-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.hm-tt-label {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.hm-tt-value {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hm-tt-value.rub {
+  color: var(--accent);
+}
+
+.hm-tt-hint {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+</style>
+

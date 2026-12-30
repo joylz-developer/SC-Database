@@ -29,17 +29,32 @@
                 <span class="col-right">Цена / шт.</span>
                 <span class="col-right">Сумма</span>
               </div>
-              <div v-for="([id, data]) in sortedRawMaterials" :key="`raw-${id}`"
-                :class="['bom-row', { 'is-owned': ownedItemsSet.has(id) }]">
+              <div v-for="([id, data]) in sortedRawMaterials" :key="`raw-${id}`" class="bom-row">
                 <div class="bom-item-cell clickable" @click="viewItemDetails(data.summary)" role="button" tabindex="0" @keydown.enter.space="viewItemDetails(data.summary)">
-                  <label :for="`bom-owned-checkbox-raw-${id}`" class="custom-checkbox-label" @click.stop title="Отметить как имеющийся">
-                    <input type="checkbox" :checked="ownedItemsSet.has(id)"
-                      @change="handleBomItemOwnedToggle(id, ($event.target as HTMLInputElement).checked)"
-                      :id="`bom-owned-checkbox-raw-${id}`" class="owned-checkbox-hidden" />
-                    <span class="custom-checkbox-styled"></span>
-                  </label>
                   <img :src="getItemIcon(data.summary)" :alt="data.summary?.name.lines.ru || id" class="bom-icon" />
                   <span class="bom-item-name" :class="getItemColorClass(data.summary)">{{ data.summary?.name.lines.ru || id }}</span>
+                  <button @click.stop="openQuickAuction(id, data.summary, data.amount)"
+                    @keydown.stop
+                    class="bom-fetch-btn preview bom-eye-btn"
+                    title="Быстрый просмотр лотов аукциона">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  </button>
+                  <span
+                    v-if="isCyclicMaterial(id)"
+                    class="bom-key-badge"
+                    tabindex="0"
+                    aria-label="ключевой: нельзя крафтить - нужно купить"
+                    @click.stop
+                    @mouseenter="showKeyTooltip($event, id)"
+                    @mouseleave="hideKeyTooltip"
+                    @focus="showKeyTooltip($event, id)"
+                    @blur="hideKeyTooltip"
+                  >
+                    ключевой
+                  </span>
                 </div>
                 <span class="bom-qty col-right">×{{ data.amount }}</span>
                 <div class="col-center bom-auc-actions">
@@ -51,14 +66,6 @@
                     <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
                       <path d="M21 3v5h-5"/>
-                    </svg>
-                  </button>
-                  <button @click="openQuickAuction(id, data.summary, data.amount)"
-                    class="bom-fetch-btn preview"
-                    title="Быстрый просмотр лотов аукциона">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                      <circle cx="12" cy="12" r="3"/>
                     </svg>
                   </button>
                 </div>
@@ -79,6 +86,25 @@
               </div>
             </div>
             <p v-else class="bom-empty-note">Все ресурсы отмечены как имеющиеся или не требуются.</p>
+
+            <div v-if="cyclicMaterialsList.length > 0" class="bom-cyclic-note">
+              <div class="bom-cyclic-note-head">
+                <span class="bom-key-badge static">ключевой</span>
+                <strong>Почему эти предметы нельзя скрафтить в этом рецепте</strong>
+              </div>
+              <p class="bom-cyclic-note-text">
+                У предметов
+                <b>{{ cyclicMaterialsList.join(', ') }}</b>
+                есть собственный рецепт крафта, но в выбранной цепочке он образует <b>цикл</b>
+                <template v-if="cyclicAncestorNames.length > 0">
+                  (требует <b>{{ cyclicAncestorNames.join(', ') }}</b>, которые сами находятся выше в этом же дереве).
+                </template>
+                <template v-else>
+                  (требует ресурс, который сам находится выше в этом же дереве).
+                </template>
+                Развернуть их дальше нельзя — нужно купить на аукционе или взять со склада, поэтому они включены в общую таблицу и в итоговую стоимость крафта.
+              </p>
+            </div>
           </div>
 
           <div v-if="sortedOwnedMaterials.length > 0" class="bom-card">
@@ -105,6 +131,15 @@
                   </label>
                   <img :src="getItemIcon(data.summary)" :alt="data.summary?.name.lines.ru || id" class="bom-icon" />
                   <span class="bom-item-name" :class="getItemColorClass(data.summary)">{{ data.summary?.name.lines.ru || id }}</span>
+                  <button @click.stop="openQuickAuction(id, data.summary, data.amount)"
+                    @keydown.stop
+                    class="bom-fetch-btn preview bom-eye-btn"
+                    title="Быстрый просмотр лотов аукциона">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  </button>
                 </div>
                 <span class="bom-qty col-right">×{{ data.amount }}</span>
                 <div class="col-center bom-auc-actions">
@@ -116,14 +151,6 @@
                     <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
                       <path d="M21 3v5h-5"/>
-                    </svg>
-                  </button>
-                  <button @click="openQuickAuction(id, data.summary, data.amount)"
-                    class="bom-fetch-btn preview"
-                    title="Быстрый просмотр лотов аукциона">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                      <circle cx="12" cy="12" r="3"/>
                     </svg>
                   </button>
                 </div>
@@ -199,6 +226,19 @@
     </template>
     <p v-else-if="!isLoading" class="bom-empty-note">Нет данных для итогов.</p>
 
+    <Teleport to="body">
+      <div
+        v-if="keyTooltip.visible"
+        ref="keyTooltipEl"
+        class="bom-key-tooltip"
+        :style="keyTooltipStyle"
+        role="tooltip"
+      >
+        <div class="bom-key-tt-main">нельзя крафтить - нужно купить</div>
+        <div v-if="keyTooltip.reason" class="bom-key-tt-sub">{{ keyTooltip.reason }}</div>
+      </div>
+    </Teleport>
+
     <QuickAuctionModal
       :visible="quickAuction.visible"
       :item-id="quickAuction.itemId"
@@ -212,7 +252,7 @@
 </template>
 
 <script setup lang="ts">
-import { defineProps, defineEmits, computed, ref, reactive, watch, onMounted } from 'vue';
+import { defineProps, defineEmits, computed, ref, reactive, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import type { BillOfMaterialsResult, ItemSummary, MaterialsMarketData, MarketItem } from '../types/stalcraft';
 import { GITHUB_BASE_URL } from '../services/dataService';
 import QuickAuctionModal from './QuickAuctionModal.vue';
@@ -326,6 +366,97 @@ const getEffectivePrice = (itemId: string): number | null => {
   }
   return marketInfo.auctionPrice ?? null;
 };
+
+const isCyclicMaterial = (itemId: string): boolean => {
+  return !!props.bomResult?.cyclicMaterials?.has(itemId);
+};
+
+const cyclicMaterialsList = computed<string[]>(() => {
+  const set = props.bomResult?.cyclicMaterials;
+  if (!set || set.size === 0) return [];
+  return Array.from(set)
+    .map(id => props.bomResult?.rawMaterials.get(id)?.summary?.name?.lines?.ru || id)
+    .sort((a, b) => a.localeCompare(b, 'ru'));
+});
+
+const cyclicAncestorNames = computed<string[]>(() => {
+  const reasonsMap = props.bomResult?.cyclicReasons;
+  if (!reasonsMap || reasonsMap.size === 0) return [];
+  const unique = new Set<string>();
+  reasonsMap.forEach(arr => arr.forEach(name => unique.add(name)));
+  return Array.from(unique).sort((a, b) => a.localeCompare(b, 'ru'));
+});
+
+const keyTooltipEl = ref<HTMLElement | null>(null);
+const keyTooltip = reactive({
+  visible: false,
+  ready: false,
+  left: 0,
+  top: 0,
+  reason: '',
+});
+const keyTooltipStyle = computed(() => ({
+  left: `${keyTooltip.left}px`,
+  top: `${keyTooltip.top}px`,
+  visibility: keyTooltip.ready ? ('visible' as const) : ('hidden' as const),
+}));
+
+let keyTooltipSeq = 0;
+
+const positionKeyTooltip = (target: HTMLElement) => {
+  const tt = keyTooltipEl.value;
+  if (!tt) return;
+  const rect = target.getBoundingClientRect();
+  const ttW = tt.offsetWidth;
+  const ttH = tt.offsetHeight;
+  const margin = 10;
+  const gap = 8;
+
+  let left = rect.left + rect.width / 2 - ttW / 2;
+  left = Math.max(margin, Math.min(window.innerWidth - ttW - margin, left));
+
+  let top = rect.top - ttH - gap;
+  if (top < margin) {
+    top = rect.bottom + gap;
+  }
+
+  keyTooltip.left = Math.round(left);
+  keyTooltip.top = Math.round(top);
+  keyTooltip.ready = true;
+};
+
+const showKeyTooltip = (event: MouseEvent | FocusEvent, itemId: string) => {
+  const target = event.currentTarget as HTMLElement | null;
+  if (!target) return;
+  const seq = ++keyTooltipSeq;
+  const reasons = props.bomResult?.cyclicReasons?.get(itemId);
+  keyTooltip.reason = reasons && reasons.length > 0
+    ? `Цикл через: ${reasons.join(', ')}`
+    : '';
+  keyTooltip.ready = false;
+  keyTooltip.visible = true;
+  nextTick(() => {
+    if (seq === keyTooltipSeq && keyTooltip.visible) {
+      positionKeyTooltip(target);
+    }
+  });
+};
+
+const hideKeyTooltip = () => {
+  keyTooltipSeq++;
+  keyTooltip.visible = false;
+  keyTooltip.ready = false;
+};
+
+onMounted(() => {
+  window.addEventListener('scroll', hideKeyTooltip, true);
+  window.addEventListener('resize', hideKeyTooltip);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', hideKeyTooltip, true);
+  window.removeEventListener('resize', hideKeyTooltip);
+});
 
 const sortedRawMaterials = computed(() => {
   if (!props.bomResult) return [];
@@ -478,7 +609,7 @@ const viewItemDetails = (itemSummary: ItemSummary | undefined) => {
 .bom-table-head,
 .bom-row {
   display: grid;
-  grid-template-columns: minmax(170px, 1fr) 62px 68px 64px 96px 86px;
+  grid-template-columns: minmax(200px, 1fr) 62px 42px 64px 96px 86px;
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
@@ -560,6 +691,13 @@ const viewItemDetails = (itemSummary: ItemSummary | undefined) => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+.bom-eye-btn {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  margin-left: 2px;
 }
 
 .bom-fetch-btn.preview:hover {
@@ -745,5 +883,91 @@ const viewItemDetails = (itemSummary: ItemSummary | undefined) => {
 .clickable:hover .bom-item-name,
 .clickable:hover .surplus-name {
   color: var(--accent) !important;
+}
+
+.bom-key-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--danger);
+  background-color: var(--danger-soft);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  padding: 3px 7px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: help;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.bom-key-badge:hover,
+.bom-key-badge:focus-visible {
+  background-color: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.55);
+  outline: none;
+}
+
+.bom-key-badge.static {
+  cursor: default;
+}
+
+.bom-cyclic-note {
+  margin-top: 12px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background-color: rgba(239, 68, 68, 0.06);
+  border: 1px solid rgba(239, 68, 68, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bom-cyclic-note-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.bom-cyclic-note-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.bom-cyclic-note-text b {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+</style>
+
+<style>
+.bom-key-tooltip {
+  position: fixed;
+  z-index: 2100;
+  pointer-events: none;
+  max-width: 280px;
+  padding: 8px 11px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-2);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+  line-height: 1.35;
+}
+
+.bom-key-tt-main {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bom-key-tt-sub {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--text-muted);
 }
 </style>

@@ -8,9 +8,8 @@ import type {
   MaterialsMarketData,
 } from "../types/stalcraft"; // Импорт типов данных
 
-// Базовый URL для доступа к данным на GitHub
-export const GITHUB_BASE_URL =
-  "https://raw.githubusercontent.com/EXBO-Studio/stalcraft-database/main/global";
+// Базовый URL для доступа к данным (проксируется через backend на GitHub)
+export const GITHUB_BASE_URL = "/api/stalcraft-db";
 
 export const API_BASE_URL = "";
 
