@@ -17,7 +17,72 @@
             :style="activeQualityFilters.has(Number(q)) ? { backgroundColor: artifactQualityMap[Number(q)].color, color: '#0b0d11', fontWeight: 600 } : {}">
             {{ artifactQualityMap[Number(q)].name }}
           </button>
-          <button @click="activeQualityFilters.clear()" class="aggregation-button reset" v-if="activeQualityFilters.size > 0">Сбросить</button>
+          <button @click="resetQualityFilters" class="aggregation-button reset" v-if="activeQualityFilters.size > 0">Сбросить</button>
+        </div>
+        <div v-if="isArtifact" class="artifact-ptn-bar" ref="ptnDropdownsRef">
+          <span class="ptn-bar-label">Заточка</span>
+          <div class="ptn-dropdown">
+            <button
+              type="button"
+              class="ptn-dropdown-trigger"
+              :class="{ open: openPtnDropdown === 'min' }"
+              aria-label="Минимальная заточка (история)"
+              @click.stop="openPtnDropdown = openPtnDropdown === 'min' ? null : 'min'"
+            >
+              <span>{{ formatPtn(ptnMin) }}</span>
+              <svg class="ptn-dropdown-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </button>
+            <div v-if="openPtnDropdown === 'min'" class="ptn-dropdown-menu" role="listbox">
+              <button
+                v-for="lvl in 16"
+                :key="`chart-ptn-min-${lvl - 1}`"
+                type="button"
+                role="option"
+                :aria-selected="ptnMin === lvl - 1"
+                :class="['ptn-dropdown-option', { active: ptnMin === lvl - 1 }]"
+                @click="ptnMin = lvl - 1; openPtnDropdown = null"
+              >
+                {{ lvl - 1 === 0 ? '0' : `+${lvl - 1}` }}
+              </button>
+            </div>
+          </div>
+          <span class="ptn-sep">—</span>
+          <div class="ptn-dropdown">
+            <button
+              type="button"
+              class="ptn-dropdown-trigger"
+              :class="{ open: openPtnDropdown === 'max' }"
+              aria-label="Максимальная заточка (история)"
+              @click.stop="openPtnDropdown = openPtnDropdown === 'max' ? null : 'max'"
+            >
+              <span>{{ formatPtn(ptnMax) }}</span>
+              <svg class="ptn-dropdown-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </button>
+            <div v-if="openPtnDropdown === 'max'" class="ptn-dropdown-menu" role="listbox">
+              <button
+                v-for="lvl in 16"
+                :key="`chart-ptn-max-${lvl - 1}`"
+                type="button"
+                role="option"
+                :aria-selected="ptnMax === lvl - 1"
+                :class="['ptn-dropdown-option', { active: ptnMax === lvl - 1 }]"
+                @click="ptnMax = lvl - 1; openPtnDropdown = null"
+              >
+                {{ lvl - 1 === 0 ? '0' : `+${lvl - 1}` }}
+              </button>
+            </div>
+          </div>
+          <div class="ptn-presets">
+            <button
+              v-for="preset in ptnPresets"
+              :key="`chart-preset-${preset.label}`"
+              type="button"
+              :class="['ptn-preset-btn', { active: ptnMin === preset.min && ptnMax === preset.max }]"
+              @click="setPtnRange(preset.min, preset.max); openPtnDropdown = null"
+            >
+              {{ preset.label }}
+            </button>
+          </div>
         </div>
         <div class="aggregation-controls">
           <button @click="resetFilters" :class="{ active: aggregationIntervalMs === null }"
@@ -75,7 +140,17 @@
       </div>
     </div>
 
-    <div v-if="isLoading && chartData.length === 0" class="chart-loading">Загрузка истории цен...</div>
+    <div v-if="isLoading && chartData.length === 0" class="inline-loader chart-loading">
+      <div class="inline-loader-row">
+        <span class="inline-spinner"></span>
+        <span>Загрузка истории цен...</span>
+      </div>
+      <div class="skeleton-stack">
+        <div class="skeleton-bar" style="width: 90%"></div>
+        <div class="skeleton-bar" style="width: 66%"></div>
+        <div class="skeleton-bar" style="width: 48%"></div>
+      </div>
+    </div>
     <div v-else-if="error" class="chart-error">{{ error }}</div>
     <div v-else-if="!chartData || chartData.length === 0" class="chart-empty">Нет данных о покупках.</div>
     <div v-else class="chart-container-with-legend">
@@ -141,8 +216,12 @@
       </div>
     </div>
     <div class="chart-actions">
-      <button @click="refreshHistory" class="action-button" :disabled="isLoading">Обновить</button>
+      <button @click="refreshHistory" class="action-button" :disabled="isLoading">
+        <span v-if="isLoading" class="btn-spinner"></span>
+        Обновить
+      </button>
       <button v-if="canLoadMore" @click="loadMoreHistory" class="action-button" :disabled="isLoading">
+        <span v-if="isLoading" class="btn-spinner"></span>
         {{ isLoading ? 'Загрузка...' : 'Загрузить ещё' }}
       </button>
     </div>
@@ -295,6 +374,42 @@ const artifactQualityMap: Record<number, { name: string; color: string; classNam
   5: { name: 'Легендарное', color: '#ffa726', className: 'color-quality-5' },
 };
 const activeQualityFilters = ref(new Set<number>());
+const ptnMin = ref<number>(0);
+const ptnMax = ref<number>(15);
+const openPtnDropdown = ref<'min' | 'max' | null>(null);
+const ptnDropdownsRef = ref<HTMLElement | null>(null);
+
+const ptnPresets = [
+  { label: 'Все', min: 0, max: 15 },
+  { label: '0', min: 0, max: 0 },
+  { label: '+1–4', min: 1, max: 4 },
+  { label: '+5–9', min: 5, max: 9 },
+  { label: '+10–14', min: 10, max: 14 },
+  { label: '+15', min: 15, max: 15 },
+];
+
+const formatPtn = (ptn: number): string => (ptn > 0 ? `+${ptn}` : '0');
+
+const setPtnRange = (min: number, max: number) => {
+  ptnMin.value = min;
+  ptnMax.value = max;
+  resetViewDomain();
+};
+
+const resetQualityFilters = () => {
+  activeQualityFilters.value.clear();
+  resetViewDomain();
+};
+
+watch(ptnMin, (val) => {
+  if (val > ptnMax.value) ptnMax.value = val;
+  resetViewDomain();
+});
+
+watch(ptnMax, (val) => {
+  if (val < ptnMin.value) ptnMin.value = val;
+  resetViewDomain();
+});
 
 const fullDomain = computed(() => {
   const data = filteredChartData.value;
@@ -419,6 +534,15 @@ const handleClickOutside = (event: MouseEvent) => {
     if (isSettingsOpen.value && settingsPopoverRef.value && !settingsPopoverRef.value.contains(target) && !target.closest('.settings-button')) {
         isSettingsOpen.value = false;
     }
+    if (openPtnDropdown.value && ptnDropdownsRef.value && !ptnDropdownsRef.value.contains(target)) {
+        openPtnDropdown.value = null;
+    }
+};
+
+const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && openPtnDropdown.value) {
+        openPtnDropdown.value = null;
+    }
 };
 
 let resizeObserver: ResizeObserver | null = null;
@@ -441,6 +565,7 @@ onMounted(async () => {
   observeChartWrapper();
   window.addEventListener('resize', updateWidth);
   document.addEventListener('click', handleClickOutside);
+  document.addEventListener('keydown', handleKeyDown);
 });
 
 watch(chartWrapperRef, (el) => {
@@ -459,9 +584,16 @@ onUnmounted(() => {
   window.removeEventListener('mousemove', onMouseMovePan);
   window.removeEventListener('mouseup', onMouseUp);
   document.removeEventListener('click', handleClickOutside);
+  document.removeEventListener('keydown', handleKeyDown);
 });
 
-watch(() => props.itemId, loadInitialHistory);
+watch(() => props.itemId, () => {
+  activeQualityFilters.value.clear();
+  ptnMin.value = 0;
+  ptnMax.value = 15;
+  openPtnDropdown.value = null;
+  loadInitialHistory();
+});
 
 function getArtifactQualityColor(qlt: number | null | undefined, opacity = 1): string {
   const q = qlt ?? -1;
@@ -477,10 +609,19 @@ function getArtifactQualityColor(qlt: number | null | undefined, opacity = 1): s
 }
 
 const filteredChartData = computed(() => {
-    if (!props.isArtifact || activeQualityFilters.value.size === 0) {
+    if (!props.isArtifact) {
         return chartData.value;
     }
-    return chartData.value.filter(d => activeQualityFilters.value.has(d.additional?.qlt ?? -1));
+    return chartData.value.filter(d => {
+        if (activeQualityFilters.value.size > 0 && !activeQualityFilters.value.has(d.additional?.qlt ?? -1)) {
+            return false;
+        }
+        const ptn = typeof d.additional?.ptn === 'number' ? d.additional.ptn : 0;
+        if (ptn < ptnMin.value || ptn > ptnMax.value) {
+            return false;
+        }
+        return true;
+    });
 });
 
 watch([filteredChartData, canLoadMore, isLoading], ([entries, more, loading]) => {
@@ -1096,5 +1237,140 @@ svg {
 
 .volume-bar:hover {
   opacity: 0.95;
+}
+
+.artifact-ptn-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 4px 8px;
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.ptn-bar-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.ptn-dropdown {
+  position: relative;
+}
+
+.ptn-dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 52px;
+  padding: 3px 7px;
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.ptn-dropdown-trigger:hover,
+.ptn-dropdown-trigger.open {
+  border-color: var(--accent-border);
+  background-color: var(--bg-surface-3);
+}
+
+.ptn-dropdown-chevron {
+  color: var(--text-muted);
+  transition: transform var(--transition-fast), color var(--transition-fast);
+}
+
+.ptn-dropdown-trigger.open .ptn-dropdown-chevron {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.ptn-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  min-width: 64px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ptn-dropdown-option {
+  width: 100%;
+  padding: 5px 8px;
+  text-align: left;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.ptn-dropdown-option:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+}
+
+.ptn-dropdown-option.active {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ptn-sep {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.ptn-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ptn-preset-btn {
+  padding: 3px 7px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  background-color: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.ptn-preset-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.ptn-preset-btn.active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
 }
 </style>

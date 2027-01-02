@@ -95,6 +95,7 @@ app.get('/api/auction/:region/:itemId/lots', async (req, res) => {
                 offset,
                 sort: 'buyout_price',
                 order: 'asc', // Sort ascending by buyout price
+                additional: 'true',
             }
         });
 
@@ -126,137 +127,288 @@ app.get('/api/auction/:region/:itemId/lots', async (req, res) => {
     }
 });
 
+const makePriceKey = (p) => {
+    const attrs = Array.isArray(p.additional?.attributes)
+        ? p.additional.attributes.map(a => `${a.definitionId || ''}:${a.statsRandom ?? ''}`).join(',')
+        : '';
+    return `${p.time}|${p.price}|${p.amount}|${p.additional?.qlt ?? ''}|${p.additional?.ptn ?? ''}|${attrs}`;
+};
+
+// In-memory cache + per-item mutex to prevent concurrent read/write races and file truncation
+const historyMemoryCache = new Map();
+const historyLocks = new Map();
+
+function withHistoryLock(cacheKey, fn) {
+    const prev = historyLocks.get(cacheKey) || Promise.resolve();
+    const run = prev.catch(() => {}).then(fn);
+    const tracked = run.finally(() => {
+        if (historyLocks.get(cacheKey) === tracked) {
+            historyLocks.delete(cacheKey);
+        }
+    });
+    historyLocks.set(cacheKey, tracked);
+    return run;
+}
+
+function getCacheFilePath(region, itemId) {
+    const safeRegion = String(region).replace(/[^a-zA-Z0-9_-]/g, '');
+    const safeItemId = String(itemId).replace(/[^a-zA-Z0-9_-]/g, '');
+    return path.join(CACHE_DIR, `${safeRegion}-${safeItemId}.json`);
+}
+
+function buildHistoryMeta(cachedData) {
+    const prices = cachedData.prices || [];
+    return {
+        total: cachedData.total || prices.length,
+        cachedCount: prices.length,
+        newestTime: prices.length > 0 ? prices[0].time : null,
+        oldestTime: prices.length > 0 ? prices[prices.length - 1].time : null,
+        updatedAt: cachedData.updatedAt || null,
+    };
+}
+
+async function loadHistoryData(region, itemId) {
+    const cacheKey = `${region}-${itemId}`;
+    if (historyMemoryCache.has(cacheKey)) {
+        return historyMemoryCache.get(cacheKey);
+    }
+
+    const cacheFilePath = getCacheFilePath(region, itemId);
+    let cachedData = { total: 0, prices: [], updatedAt: null };
+    try {
+        const fileContent = await fs.readFile(cacheFilePath, 'utf-8');
+        const parsed = JSON.parse(fileContent);
+        if (parsed && Array.isArray(parsed.prices)) {
+            parsed.prices.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
+            cachedData = {
+                total: typeof parsed.total === 'number' ? parsed.total : parsed.prices.length,
+                prices: parsed.prices,
+                updatedAt: parsed.updatedAt || null,
+            };
+        }
+    } catch (error) {
+        if (error.code !== 'ENOENT') {
+            console.warn(`Could not read or parse cache for ${cacheKey}:`, error.message);
+            // Backup corrupted file instead of silently overwriting it
+            try {
+                const backupPath = `${cacheFilePath}.corrupt-${Date.now()}`;
+                await fs.rename(cacheFilePath, backupPath);
+                console.warn(`Moved corrupt cache file to ${backupPath}`);
+            } catch (backupErr) {
+                console.error(`Failed to back up corrupt cache for ${cacheKey}:`, backupErr.message);
+            }
+        }
+    }
+
+    historyMemoryCache.set(cacheKey, cachedData);
+    return cachedData;
+}
+
+async function saveHistoryFileAtomic(region, itemId, cachedData) {
+    const cacheFilePath = getCacheFilePath(region, itemId);
+    const tmpPath = `${cacheFilePath}.tmp.${process.pid}.${Date.now()}`;
+    await fs.mkdir(CACHE_DIR, { recursive: true });
+    // Compact JSON is ~2-3x smaller and much faster to read/write than pretty-printed JSON
+    await fs.writeFile(tmpPath, JSON.stringify(cachedData), 'utf8');
+    await fs.rename(tmpPath, cacheFilePath);
+}
+
+async function axiosGetWithRetry(url, config, maxRetries = 3) {
+    let lastError;
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+            return await axios.get(url, { timeout: 25000, ...config });
+        } catch (err) {
+            lastError = err;
+            const status = err.response?.status;
+            // Don't retry client errors except 429 rate limit
+            if (status && status >= 400 && status < 500 && status !== 429) {
+                throw err;
+            }
+            if (attempt < maxRetries) {
+                const delayMs = 600 * attempt;
+                console.warn(`Retry ${attempt}/${maxRetries - 1} for ${url} after ${err.message} (status: ${status || 'network'})`);
+                await new Promise(resolve => setTimeout(resolve, delayMs));
+            }
+        }
+    }
+    throw lastError;
+}
+
+async function syncLatestHistory(region, itemId, cachedData) {
+    const token = await getAccessToken();
+    const apiUrl = `${STALCRAFT_API_URL}/${region}/auction/${itemId}/history`;
+    const addedPrices = [];
+
+    if (cachedData.prices.length === 0) {
+        console.log(`Cache for ${itemId} is empty. Performing initial fetch.`);
+        const response = await axiosGetWithRetry(apiUrl, {
+            headers: { 'Authorization': `Bearer ${token}` },
+            params: { limit: 200, offset: 0, additional: 'true' }
+        });
+        const initialPrices = response.data.prices || [];
+        cachedData.prices = initialPrices;
+        cachedData.total = response.data.total || initialPrices.length;
+        addedPrices.push(...initialPrices);
+    } else {
+        // Fetch ONLY newer deals until we overlap with our newest cached timestamp
+        const allNewPrices = [];
+        let page = 0;
+        const MAX_PAGES_TO_FILL_GAP = 50;
+        let latestApiTotal = 0;
+        const latestCachedTimestamp = new Date(cachedData.prices[0].time).getTime();
+
+        while (page < MAX_PAGES_TO_FILL_GAP) {
+            const apiOffset = page * 200;
+            console.log(`Syncing new deals for ${itemId}, page ${page + 1} (offset ${apiOffset}).`);
+            const response = await axiosGetWithRetry(apiUrl, {
+                headers: { 'Authorization': `Bearer ${token}` },
+                params: { limit: 200, offset: apiOffset, additional: 'true' }
+            });
+            const fetchedPrices = response.data.prices || [];
+            if (page === 0) {
+                latestApiTotal = response.data.total || 0;
+            }
+            if (fetchedPrices.length === 0) break;
+
+            allNewPrices.push(...fetchedPrices);
+            const lastFetchedTimestamp = new Date(fetchedPrices[fetchedPrices.length - 1].time).getTime();
+            if (lastFetchedTimestamp <= latestCachedTimestamp) {
+                console.log(`Overlap found for ${itemId} on page ${page + 1}. Stopping sync.`);
+                break;
+            }
+            page++;
+            if (page >= MAX_PAGES_TO_FILL_GAP) {
+                console.warn(`Max sync pages reached for ${itemId} without overlap.`);
+            }
+        }
+
+        const priceMap = new Map(cachedData.prices.map(p => [makePriceKey(p), p]));
+        for (const p of allNewPrices) {
+            const key = makePriceKey(p);
+            if (!priceMap.has(key)) {
+                priceMap.set(key, p);
+                addedPrices.push(p);
+            }
+        }
+        cachedData.prices = Array.from(priceMap.values());
+        cachedData.total = latestApiTotal > cachedData.total ? latestApiTotal : cachedData.total;
+    }
+
+    cachedData.prices.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
+    cachedData.updatedAt = new Date().toISOString();
+    await saveHistoryFileAtomic(region, itemId, cachedData);
+    return addedPrices;
+}
+
+// Instant read of everything currently stored in backend/cache/{region}-{itemId}.json (0 API calls)
+app.get('/api/auction/:region/:itemId/history/cache', async (req, res) => {
+    const { region, itemId } = req.params;
+    const cacheKey = `${region}-${itemId}`;
+    try {
+        const result = await withHistoryLock(cacheKey, async () => {
+            const cachedData = await loadHistoryData(region, itemId);
+            return {
+                ...buildHistoryMeta(cachedData),
+                prices: cachedData.prices,
+            };
+        });
+        res.json(result);
+    } catch (error) {
+        console.error(`Failed to read history cache for ${cacheKey}:`, error.message);
+        res.status(500).json({ message: 'Failed to read cached history' });
+    }
+});
+
+// Smart incremental sync: fetches ONLY new deals since the newest record in the file
+app.post('/api/auction/:region/:itemId/history/sync', async (req, res) => {
+    const { region, itemId } = req.params;
+    const cacheKey = `${region}-${itemId}`;
+    try {
+        const result = await withHistoryLock(cacheKey, async () => {
+            const cachedData = await loadHistoryData(region, itemId);
+            const addedPrices = await syncLatestHistory(region, itemId, cachedData);
+            return {
+                ...buildHistoryMeta(cachedData),
+                addedCount: addedPrices.length,
+                newPrices: addedPrices,
+            };
+        });
+        res.json(result);
+    } catch (error) {
+        const status = error.response?.status || 500;
+        const message = error.response?.data?.message || 'Failed to sync price history';
+        console.error(`Error syncing history for ${cacheKey}:`, status, message);
+        res.status(status).json({ message });
+    }
+});
+
 app.get('/api/auction/:region/:itemId/history', async (req, res) => {
     const { region, itemId } = req.params;
     const limit = parseInt(req.query.limit, 10) || 200;
     const offset = parseInt(req.query.offset, 10) || 0;
-
-    const cacheFilePath = path.join(CACHE_DIR, `${region}-${itemId}.json`);
-    let cachedData = { total: 0, prices: [] };
-
-    try {
-        const fileContent = await fs.readFile(cacheFilePath, 'utf-8');
-        cachedData = JSON.parse(fileContent);
-    } catch (error) {
-        if (error.code !== 'ENOENT') {
-            console.warn(`Could not read or parse cache for ${itemId}:`, error.message);
-        }
-    }
-
+    const cacheKey = `${region}-${itemId}`;
     const isRefresh = offset === 0;
 
     try {
-        const token = await getAccessToken();
-        const apiUrl = `${STALCRAFT_API_URL}/${region}/auction/${itemId}/history`;
+        const result = await withHistoryLock(cacheKey, async () => {
+            const cachedData = await loadHistoryData(region, itemId);
+            let modified = false;
 
-        if (isRefresh) {
-            console.log(`Refreshing history for ${itemId}. Fetching latest data to merge.`);
-
-            if (cachedData.prices.length === 0) {
-                console.log(`Cache for ${itemId} is empty. Performing initial fetch.`);
-                const response = await axios.get(apiUrl, {
-                    headers: { 'Authorization': `Bearer ${token}` },
-                    params: { limit: 200, offset: 0, additional: 'true' }
-                });
-                cachedData.prices = response.data.prices;
-                cachedData.total = response.data.total;
+            if (isRefresh) {
+                console.log(`Refreshing history for ${itemId}. Fetching latest data to merge.`);
+                await syncLatestHistory(region, itemId, cachedData);
             } else {
-                // Cache exists, fetch new data until we find an overlap with the cached data.
-                const allNewPrices = [];
-                let page = 0;
-                const MAX_PAGES_TO_FILL_GAP = 50; // Safeguard: Fetch up to 10,000 items to find the overlap.
-                let latestApiTotal = 0;
-                
-                // Cache is sorted descending by time, so first item is the latest.
-                const latestCachedTimestamp = new Date(cachedData.prices[0].time).getTime();
+                const hasAllDataInCache = cachedData.total > 0 && cachedData.prices.length >= cachedData.total;
+                const cacheCanSatisfyRequest = cachedData.prices.length >= offset + limit;
 
-                while (page < MAX_PAGES_TO_FILL_GAP) {
-                    const apiOffset = page * 200;
-                    console.log(`Fetching page ${page + 1} for ${itemId} to find overlap.`);
-                    
-                    const response = await axios.get(apiUrl, {
+                if (!hasAllDataInCache && !cacheCanSatisfyRequest) {
+                    const token = await getAccessToken();
+                    const apiUrl = `${STALCRAFT_API_URL}/${region}/auction/${itemId}/history`;
+                    const apiOffset = cachedData.prices.length;
+                    console.log(`Fetching older history for ${itemId} from API. apiOffset: ${apiOffset}`);
+
+                    const response = await axiosGetWithRetry(apiUrl, {
                         headers: { 'Authorization': `Bearer ${token}` },
                         params: { limit: 200, offset: apiOffset, additional: 'true' }
                     });
 
-                    const fetchedPrices = response.data.prices;
-                    if (page === 0) {
-                        latestApiTotal = response.data.total;
+                    const olderPrices = response.data.prices || [];
+                    const priceMap = new Map(cachedData.prices.map(p => [makePriceKey(p), p]));
+                    olderPrices.forEach(p => priceMap.set(makePriceKey(p), p));
+                    cachedData.prices = Array.from(priceMap.values());
+                    if (response.data.total && response.data.total > cachedData.total) {
+                        cachedData.total = response.data.total;
                     }
-
-                    if (fetchedPrices.length === 0) {
-                        break; // No more new data from API.
-                    }
-
-                    allNewPrices.push(...fetchedPrices);
-
-                    // The API returns prices sorted from newest to oldest.
-                    // If the last item in the fetched page is older than or equal to our newest cached item,
-                    // we have found the overlap and can stop fetching.
-                    const lastFetchedTimestamp = new Date(fetchedPrices[fetchedPrices.length - 1].time).getTime();
-                    if (lastFetchedTimestamp <= latestCachedTimestamp) {
-                        console.log(`Overlap found for ${itemId} on page ${page + 1}. Stopping fetch.`);
-                        break;
-                    }
-                    
-                    page++;
-                    if (page >= MAX_PAGES_TO_FILL_GAP) {
-                        console.warn(`Max pages reached for ${itemId} without finding an overlap. The cache might have a significant gap.`);
-                    }
+                    cachedData.prices.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
+                    cachedData.updatedAt = new Date().toISOString();
+                    modified = true;
                 }
-
-                // Merge new data with cached data, ensuring no duplicates.
-                const priceMap = new Map(cachedData.prices.map(p => [p.time, p]));
-                allNewPrices.forEach(p => priceMap.set(p.time, p));
-                
-                cachedData.prices = Array.from(priceMap.values());
-                // Update total count if the API reports a higher number than what we had cached.
-                cachedData.total = latestApiTotal > cachedData.total ? latestApiTotal : cachedData.total;
             }
-        } else {
-            // "Load more" request (scrolling down)
-            const hasAllDataInCache = cachedData.total > 0 && cachedData.prices.length >= cachedData.total;
-            const cacheCanSatisfyRequest = cachedData.prices.length >= offset + limit;
 
-            if (!hasAllDataInCache && !cacheCanSatisfyRequest) {
-                const apiOffset = cachedData.prices.length;
-                console.log(`Fetching older history for ${itemId} from API. apiOffset: ${apiOffset}`);
-                
-                const response = await axios.get(apiUrl, {
-                    headers: { 'Authorization': `Bearer ${token}` },
-                    params: { limit: 200, offset: apiOffset, additional: 'true' }
-                });
-
-                const olderPrices = response.data.prices;
-                const priceMap = new Map(cachedData.prices.map(p => [p.time, p]));
-                olderPrices.forEach(p => priceMap.set(p.time, p));
-                cachedData.prices = Array.from(priceMap.values());
-                // Total is updated on refresh, no need to update it here.
+            if (modified) {
+                await saveHistoryFileAtomic(region, itemId, cachedData);
             }
-        }
-        
-        // Always re-sort to maintain descending time order after any modification
-        cachedData.prices.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
 
-        fs.writeFile(cacheFilePath, JSON.stringify(cachedData, null, 2)).catch(err => {
-            console.error(`Failed to write cache for ${itemId}:`, err);
+            return {
+                total: cachedData.total,
+                prices: cachedData.prices.slice(offset, offset + limit),
+            };
         });
 
-        res.json({
-            total: cachedData.total,
-            prices: cachedData.prices.slice(offset, offset + limit)
-        });
-
+        res.json(result);
     } catch (error) {
         const status = error.response?.status || 500;
         const message = error.response?.data?.message || 'Failed to fetch price history';
         console.error(`Error proxying to Stalcraft API for item history ${itemId}:`, status, message);
-        
-        if (cachedData.prices.length > 0 && !isRefresh) {
-            console.warn(`API call failed for ${itemId}, serving stale data from cache.`);
+
+        const cachedData = historyMemoryCache.get(cacheKey);
+        const fallbackSlice = cachedData ? cachedData.prices.slice(offset, offset + limit) : [];
+        if (fallbackSlice.length > 0 && !isRefresh) {
+            console.warn(`API call failed for ${itemId}, serving cached slice.`);
             res.json({
                 total: cachedData.total,
-                prices: cachedData.prices.slice(offset, offset + limit)
+                prices: fallbackSlice,
             });
         } else {
             res.status(status).json({ message });
@@ -266,20 +418,27 @@ app.get('/api/auction/:region/:itemId/history', async (req, res) => {
 
 app.delete('/api/auction/:region/:itemId/history/cache', async (req, res) => {
     const { region, itemId } = req.params;
-    const cacheFilePath = path.join(CACHE_DIR, `${region}-${itemId}.json`);
+    const cacheKey = `${region}-${itemId}`;
+    const cacheFilePath = getCacheFilePath(region, itemId);
 
     try {
-        await fs.unlink(cacheFilePath);
-        console.log(`Cache deleted for item ${itemId} in region ${region}.`);
+        await withHistoryLock(cacheKey, async () => {
+            historyMemoryCache.delete(cacheKey);
+            try {
+                await fs.unlink(cacheFilePath);
+                console.log(`Cache deleted for item ${itemId} in region ${region}.`);
+            } catch (error) {
+                if (error.code === 'ENOENT') {
+                    console.log(`Cache file not found for item ${itemId} in region ${region}. Considered cleared.`);
+                } else {
+                    throw error;
+                }
+            }
+        });
         res.status(200).json({ message: 'Cache cleared successfully.' });
     } catch (error) {
-        if (error.code === 'ENOENT') {
-            console.log(`Cache file not found for item ${itemId} in region ${region}. Considered cleared.`);
-            res.status(200).json({ message: 'Cache was already empty.' });
-        } else {
-            console.error(`Error deleting cache file for item ${itemId}:`, error);
-            res.status(500).json({ message: 'Failed to clear cache.' });
-        }
+        console.error(`Error deleting cache file for item ${itemId}:`, error);
+        res.status(500).json({ message: 'Failed to clear cache.' });
     }
 });
 

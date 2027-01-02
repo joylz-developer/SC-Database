@@ -210,6 +210,43 @@ export async function fetchPriceHistory(itemId: string, region: string = 'ru', l
     }
 }
 
+export interface CachedHistoryResponse extends PriceHistoryResponse {
+    cachedCount: number;
+    newestTime: string | null;
+    oldestTime: string | null;
+    updatedAt: string | null;
+}
+
+export interface SyncHistoryResponse {
+    total: number;
+    cachedCount: number;
+    newestTime: string | null;
+    oldestTime: string | null;
+    updatedAt: string | null;
+    addedCount: number;
+    newPrices: PriceHistoryResponse['prices'];
+}
+
+export async function fetchCachedPriceHistory(itemId: string, region: string = 'ru'): Promise<CachedHistoryResponse> {
+    const response = await fetch(`${API_BASE_URL}/api/auction/${region}/${itemId}/history/cache`);
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(`Cache read error: ${errorData.message || response.statusText}`);
+    }
+    return response.json();
+}
+
+export async function syncNewPriceHistory(itemId: string, region: string = 'ru'): Promise<SyncHistoryResponse> {
+    const response = await fetch(`${API_BASE_URL}/api/auction/${region}/${itemId}/history/sync`, {
+        method: 'POST',
+    });
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(`Sync error: ${errorData.message || response.statusText}`);
+    }
+    return response.json();
+}
+
 
 /**
  * Fetches materials market data.

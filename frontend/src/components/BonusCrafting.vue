@@ -1,6 +1,47 @@
 <template>
   <div class="bonus-crafting-container">
     <div class="bonus-controls">
+      <div class="bonus-search-wrapper">
+        <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          v-model="searchQuery"
+          type="text"
+          class="bonus-search-input"
+          placeholder="Поиск по предмету, ID или ингредиенту..."
+          aria-label="Поиск в бонусном крафте"
+        />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="bonus-search-clear"
+          title="Очистить поиск"
+          aria-label="Очистить поиск"
+          @click="searchQuery = ''"
+        >&times;</button>
+      </div>
+      <div v-if="availableLevels.length > 0" class="bonus-level-filter" role="group" aria-label="Фильтр по уровню">
+        <span class="level-filter-label">Уровень</span>
+        <button
+          type="button"
+          :class="['level-pill', { active: selectedLevels.size === 0 }]"
+          @click="selectedLevels.clear()"
+        >
+          Все
+        </button>
+        <button
+          v-for="lvl in availableLevels"
+          :key="`lvl-filter-${lvl}`"
+          type="button"
+          :class="['level-pill', `lvl-${lvl}`, { active: selectedLevels.has(lvl) }]"
+          @click="toggleLevelFilter(lvl)"
+        >
+          {{ lvl }}
+        </button>
+      </div>
+      <span v-if="isFiltering" class="search-result-count">Найдено: {{ filteredCraftCount }}</span>
       <button @click="handleSave" class="save-button" :class="saveButtonClass" :disabled="saveStatus === 'saving'">
         {{ saveButtonText }}
       </button>
@@ -21,26 +62,59 @@
             <tr class="category-header-row" @click="toggleCategory(categoryName)">
               <th colspan="4">
                 <div class="category-header-content">
-                  <div>
+                  <div class="category-title-group">
                     <span class="collapse-icon"
-                      :style="{ transform: collapsedCategories[categoryName] ? 'rotate(-90deg)' : 'rotate(0deg)' }">▼</span>
+                      :style="{ transform: isCategoryCollapsed(categoryName) ? 'rotate(-90deg)' : 'rotate(0deg)' }">▼</span>
                     <span>{{ categoryName }}</span>
+                    <span class="category-counter">
+                      ({{ getSetBonusCountForCategory(categoryName) }} / {{ craftsInCategory.length }})
+                    </span>
                   </div>
-                  <span class="category-counter">
-                    ({{ getSetBonusCountForCategory(categoryName) }} / {{ craftsInCategory.length }})
-                  </span>
+                  <div class="category-skill-control" @click.stop>
+                    <span class="skill-label">Ваш уровень:</span>
+                    <div class="skill-level-pills" role="group" :aria-label="`Уровень навыка ${categoryName}`">
+                      <button
+                        v-for="lvl in getSkillLevelsForCategory(categoryName)"
+                        :key="`skill-${categoryName}-${lvl}`"
+                        type="button"
+                        :class="['skill-pill', { active: getCategorySkillLevel(categoryName) === lvl }]"
+                        @click="setCategorySkillLevel(categoryName, lvl)"
+                      >
+                        {{ lvl }}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </th>
             </tr>
-            <template v-if="!collapsedCategories[categoryName]">
+            <template v-if="!isCategoryCollapsed(categoryName)">
               <tr v-for="craft in craftsInCategory" :key="craft.itemId" :class="[`level-highlight-${craft.level}`]">
                 <td>
                   <div class="craft-item-cell">
                     <img :src="craft.itemIcon" :alt="craft.itemName">
-                    <span :class="craft.itemColorClass">
-                      {{ craft.itemName }}
-                      <span class="item-id-tag" @click.stop="copyId($event, craft.itemId)">#{{ craft.itemId }}</span>
-                    </span>
+                    <div class="craft-item-info">
+                      <span :class="craft.itemColorClass">
+                        {{ craft.itemName }}
+                        <span class="item-id-tag" @click.stop="copyId($event, craft.itemId)">#{{ craft.itemId }}</span>
+                      </span>
+                      <span
+                        class="craft-yield-badge"
+                        :title="`Выход за 1 крафт: ${getSelectedRecipe(craft).resultAmount} шт.`"
+                      >
+                        Выход: ×{{ getSelectedRecipe(craft).resultAmount }}
+                      </span>
+                      <div
+                        v-if="getYieldEstimate(craft)"
+                        class="craft-yield-estimate"
+                        :class="getYieldEstimate(craft)!.stateClass"
+                        :title="getYieldEstimate(craft)!.tooltip"
+                      >
+                        <span class="estimate-main">{{ getYieldEstimate(craft)!.main }}</span>
+                        <span v-if="getYieldEstimate(craft)!.detail" class="estimate-detail">
+                          {{ getYieldEstimate(craft)!.detail }}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </td>
                 <td class="level-cell">{{ craft.level }}</td>
@@ -102,6 +176,13 @@
             </template>
           </tbody>
         </template>
+        <tbody v-if="isFiltering && filteredCraftCount === 0">
+          <tr>
+            <td colspan="4" class="bonus-empty-row">
+              Ничего не найдено<span v-if="searchQuery.trim()"> по запросу «{{ searchQuery.trim() }}»</span><span v-if="selectedLevels.size > 0"> для выбранных уровней</span>.
+            </td>
+          </tr>
+        </tbody>
       </table>
     </div>
   </div>
@@ -152,7 +233,142 @@ const copyId = async (event: MouseEvent, text: string) => {
 const bonusData = reactive<BonusData>({});
 const collapsedCategories = reactive<Record<string, boolean>>({});
 const selectedVariants = reactive<Record<string, number>>({});
+const skillLevels = reactive<Record<string, number>>({});
 const saveStatus = ref<SaveStatus>('idle');
+const searchQuery = ref('');
+const selectedLevels = reactive(new Set<number>());
+
+const SKILL_LEVELS_STORAGE_KEY = 'sc-bonus-skill-levels';
+
+const loadSkillLevels = () => {
+  try {
+    const raw = localStorage.getItem(SKILL_LEVELS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      Object.entries(parsed).forEach(([cat, val]) => {
+        const num = Number(val);
+        if (Number.isFinite(num) && num >= 0) {
+          skillLevels[cat] = num;
+        }
+      });
+    }
+  } catch (err) {
+    console.warn('Failed to load skill levels from localStorage:', err);
+  }
+};
+
+const saveSkillLevels = () => {
+  try {
+    localStorage.setItem(SKILL_LEVELS_STORAGE_KEY, JSON.stringify({ ...skillLevels }));
+  } catch (err) {
+    console.warn('Failed to save skill levels to localStorage:', err);
+  }
+};
+
+const getCategorySkillLevel = (categoryName: string): number => {
+  return skillLevels[categoryName] ?? 0;
+};
+
+const setCategorySkillLevel = (categoryName: string, level: number) => {
+  skillLevels[categoryName] = level;
+  saveSkillLevels();
+};
+
+const getSkillLevelsForCategory = (categoryName: string): number[] => {
+  const crafts = groupedCrafts.value[categoryName] || [];
+  const maxRecipeLevel = crafts.reduce((max: number, c: any) => (Number.isFinite(c.level) ? Math.max(max, c.level) : max), 0);
+  const maxLevel = Math.max(5, maxRecipeLevel);
+  return Array.from({ length: maxLevel + 1 }, (_, i) => i);
+};
+
+const formatUnits = (val: number): string => {
+  if (Number.isInteger(val)) return String(val);
+  return val.toFixed(2).replace(/\.?0+$/, '');
+};
+
+const getYieldEstimate = (craft: any) => {
+  const baseYield = getSelectedRecipe(craft)?.resultAmount ?? 1;
+  const skillLevel = getCategorySkillLevel(craft.category);
+  const recipeLevel = Number.isFinite(craft.level) ? craft.level : 0;
+  const bonusRule = craft.bonus;
+
+  if (bonusRule?.type === 'none') {
+    return {
+      stateClass: 'state-muted',
+      main: `Итог: ${baseYield} шт.`,
+      detail: 'без бонуса',
+      tooltip: 'Для этого предмета установлено правило «Нет бонуса».',
+    };
+  }
+
+  if (skillLevel < recipeLevel) {
+    return {
+      stateClass: 'state-locked',
+      main: `Нужен ур. ${recipeLevel}`,
+      detail: `сейчас ${skillLevel}`,
+      tooltip: `Для крафта требуется уровень навыка ${recipeLevel}.`,
+    };
+  }
+
+  const levelDiff = skillLevel - recipeLevel;
+  if (levelDiff === 0) {
+    return {
+      stateClass: 'state-muted',
+      main: `Итог: ${baseYield} шт.`,
+      detail: 'без бонуса (разница 0 ур.)',
+      tooltip: `Ваш уровень (${skillLevel}) совпадает с уровнем рецепта (${recipeLevel}).`,
+    };
+  }
+
+  if (bonusRule?.type === 'fixed') {
+    const perLevel = Number(bonusRule.value) || 0;
+    const bonusUnits = levelDiff * perLevel;
+    const total = baseYield + bonusUnits;
+    return {
+      stateClass: 'state-bonus',
+      main: `Итог: ${formatUnits(total)} шт.`,
+      detail: `+${formatUnits(bonusUnits)} за +${levelDiff} ур.`,
+      tooltip: `Фикс. бонус: +${perLevel} шт. × ${levelDiff} ур. = +${bonusUnits} шт.`,
+    };
+  }
+
+  const pctPerLevel = bonusRule?.type === 'percentage' ? (Number(bonusRule.value) || 0) : 75;
+  const totalBonusPct = levelDiff * pctPerLevel;
+  const guaranteedProcs = Math.floor(totalBonusPct / 100);
+  const chancePct = Math.round(totalBonusPct % 100);
+  const bonusPerProc = Math.max(1, Math.ceil(baseYield * 0.2));
+  const guaranteedExtraUnits = guaranteedProcs * bonusPerProc;
+  const guaranteedTotal = baseYield + guaranteedExtraUnits;
+  const expectedTotal = baseYield + (totalBonusPct / 100) * bonusPerProc;
+
+  const detailParts = [`+${totalBonusPct}%`];
+  if (chancePct > 0) {
+    detailParts.push(`+${guaranteedExtraUnits} гар., +${bonusPerProc} (${chancePct}%)`);
+    detailParts.push(`ср. ${formatUnits(expectedTotal)}`);
+  } else {
+    detailParts.push(`+${guaranteedExtraUnits} гар.`);
+  }
+
+  return {
+    stateClass: 'state-bonus',
+    main: `Итог: ×${formatUnits(guaranteedTotal)}${chancePct > 0 ? ` (+${chancePct}% → ×${formatUnits(guaranteedTotal + bonusPerProc)})` : ''}`,
+    detail: detailParts.join(' · '),
+    tooltip: `База: ${baseYield} шт. За 1 бонус-прок: +${bonusPerProc} шт. (20% вверх). Шанс: ${pctPerLevel}% × ${levelDiff} ур. = +${totalBonusPct}% (${guaranteedProcs} гар. прок.${chancePct > 0 ? ` и ${chancePct}% на ещё +${bonusPerProc} шт.` : ''}). Среднее: ${formatUnits(expectedTotal)} шт.`,
+  };
+};
+
+const normalizedQuery = computed(() => searchQuery.value.trim().toLowerCase());
+const isSearching = computed(() => normalizedQuery.value.length > 0);
+const isFiltering = computed(() => isSearching.value || selectedLevels.size > 0);
+
+const toggleLevelFilter = (lvl: number) => {
+  if (selectedLevels.has(lvl)) {
+    selectedLevels.delete(lvl);
+  } else {
+    selectedLevels.add(lvl);
+  }
+};
 
 
 const saveButtonText = computed(() => {
@@ -187,6 +403,7 @@ const updateBonusType = (itemId: string) => {
 };
 
 onMounted(() => {
+  loadSkillLevels();
   if (props.recipes && props.recipes.length > 0) {
     initializeBonusData();
   }
@@ -314,15 +531,41 @@ const allCrafts = computed(() => {
   });
 });
 
+const availableLevels = computed<number[]>(() => {
+  const levels = new Set<number>();
+  allCrafts.value.forEach((craft: any) => {
+    if (craft && Number.isFinite(craft.level)) {
+      levels.add(craft.level);
+    }
+  });
+  return Array.from(levels).sort((a, b) => a - b);
+});
+
 const groupedCrafts = computed(() => {
+  const query = normalizedQuery.value;
   const groups: Record<string, any[]> = {};
   allCrafts.value.forEach(craft => {
-    if (craft) {
-      if (!groups[craft.category]) {
-        groups[craft.category] = [];
-      }
-      groups[craft.category].push(craft);
+    if (!craft) return;
+    if (selectedLevels.size > 0 && !selectedLevels.has(craft.level)) {
+      return;
     }
+    if (query) {
+      const matchesName = craft.itemName.toLowerCase().includes(query);
+      const matchesId = craft.itemId.toLowerCase().includes(query);
+      const matchesCategory = craft.category.toLowerCase().includes(query);
+      const matchesIngredient = craft.recipes.some((recipe: any) =>
+        recipe.ingredients.some((ing: any) =>
+          ing.name.toLowerCase().includes(query) || ing.id.toLowerCase().includes(query)
+        )
+      );
+      if (!matchesName && !matchesId && !matchesCategory && !matchesIngredient) {
+        return;
+      }
+    }
+    if (!groups[craft.category]) {
+      groups[craft.category] = [];
+    }
+    groups[craft.category].push(craft);
   });
   return Object.keys(groups).sort().reduce(
     (obj, key) => {
@@ -333,7 +576,22 @@ const groupedCrafts = computed(() => {
   );
 });
 
+const getSelectedRecipe = (craft: any) => {
+  const idx = selectedVariants[craft.itemId] || 0;
+  return craft.recipes[idx] || craft.recipes[0];
+};
+
+const filteredCraftCount = computed(() =>
+  Object.values(groupedCrafts.value).reduce((sum, list) => sum + list.length, 0)
+);
+
+const isCategoryCollapsed = (categoryName: string): boolean => {
+  if (isFiltering.value) return false;
+  return Boolean(collapsedCategories[categoryName]);
+};
+
 const toggleCategory = (categoryName: string) => {
+  if (isFiltering.value) return;
   collapsedCategories[categoryName] = !collapsedCategories[categoryName];
 };
 
@@ -420,8 +678,138 @@ const handleSave = async () => {
 
 .bonus-controls {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
   margin-bottom: 16px;
+}
+
+.bonus-search-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 240px;
+  max-width: 440px;
+}
+
+.bonus-search-wrapper .search-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.bonus-search-input {
+  width: 100%;
+  padding: 9px 34px 9px 36px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 13px;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.bonus-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.bonus-search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.bonus-search-clear {
+  position: absolute;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.bonus-search-clear:hover {
+  color: var(--text-primary);
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.search-result-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  margin-right: auto;
+}
+
+.bonus-level-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  flex-wrap: wrap;
+}
+
+.level-filter-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.level-pill {
+  min-width: 28px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--text-secondary);
+  background-color: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.level-pill:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.level-pill.active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.level-pill.lvl-0.active { background-color: rgba(148, 163, 184, 0.16); border-color: #94a3b8; color: #cbd5e1; }
+.level-pill.lvl-1.active { background-color: rgba(74, 222, 128, 0.16); border-color: #4ade80; color: #4ade80; }
+.level-pill.lvl-2.active { background-color: rgba(96, 165, 250, 0.16); border-color: #60a5fa; color: #60a5fa; }
+.level-pill.lvl-3.active { background-color: rgba(192, 132, 252, 0.16); border-color: #c084fc; color: #c084fc; }
+.level-pill.lvl-4.active { background-color: rgba(248, 113, 113, 0.16); border-color: #f87171; color: #f87171; }
+.level-pill.lvl-5.active { background-color: rgba(251, 146, 60, 0.16); border-color: #fb923c; color: #fb923c; }
+
+.bonus-empty-row {
+  text-align: center;
+  padding: 36px 20px !important;
+  color: var(--text-muted);
+  font-size: 13px;
 }
 
 .save-button {
@@ -502,15 +890,62 @@ const handleSave = async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
   font-size: 14px;
   color: var(--accent);
   font-weight: 600;
 }
 
-.category-header-content > div {
+.category-title-group {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.category-skill-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.skill-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.skill-level-pills {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.skill-pill {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.skill-pill:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.skill-pill.active {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: #0b0d11;
 }
 
 .collapse-icon {
@@ -555,6 +990,61 @@ tr[class*="level-highlight-"] td:first-child {
   width: 32px;
   height: 32px;
   object-fit: contain;
+  flex-shrink: 0;
+}
+
+.craft-item-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.craft-yield-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--accent);
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  line-height: 1.4;
+}
+
+.craft-yield-estimate {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+  line-height: 1.3;
+  margin-top: 2px;
+}
+
+.craft-yield-estimate .estimate-main {
+  font-weight: 600;
+}
+
+.craft-yield-estimate .estimate-detail {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.craft-yield-estimate.state-bonus .estimate-main {
+  color: #4ade80;
+}
+
+.craft-yield-estimate.state-muted .estimate-main {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.craft-yield-estimate.state-locked .estimate-main {
+  color: #f87171;
+  font-weight: 500;
 }
 
 .ingredients-list {
